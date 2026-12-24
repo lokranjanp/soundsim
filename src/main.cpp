@@ -80,8 +80,8 @@ void printUsage() {
     };
 
     std::cout << th::section("Commands", 78) << "\n";
-    cmdRow("play [preset] [options]",      "Interactive live cockpit (28 engines, easy pedals, auto-drive, rec)");
-    cmdRow("presets",                      "List all 28 built-in car & bike engine presets");
+    cmdRow("play [preset] [options]",      "Interactive live cockpit (21 engines, easy pedals, auto-drive, rec)");
+    cmdRow("presets",                      "List all 21 built-in car & motorcycle engine presets");
     cmdRow("tunes",                        "List one-word tuning bundles (--tune stock|sport|straight|...)");
     cmdRow("info <preset> [cfg opts]",     "Inspect geometry, firing timeline & exhaust layout");
     cmdRow("render <preset> [options]",    "Simulate & render stereo 24-bit WAV (+ --analyze / --play)");
@@ -121,13 +121,13 @@ void printUsage() {
     optRow("--no-chart",               "Hide terminal Torque/HP curve chart");
 
     std::cout << "\n" << th::section("Examples", 78) << "\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim play                                   " << th::dim() << "# instant live cockpit (28 engines)" << th::reset() << "\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim play i5turbo -t straight               " << th::dim() << "# straight-piped rally 5-cyl live" << th::reset() << "\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim play                                   " << th::dim() << "# instant live cockpit (21 engines)" << th::reset() << "\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim play street765 -t sport                " << th::dim() << "# Triumph Street Triple 765 RS live" << th::reset() << "\n";
     std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render v8 -t crackle -s rev --play     " << th::dim() << "# one-word tune bundle" << th::reset() << "\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render thumper500 -t straight -s overrun -m engine --play\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render 2t250 -s rev --analyze --play\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim compare v8 v8+straight                 " << th::dim() << "# compare stock vs tuned" << th::reset() << "\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim dyno rotary --step 500\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render classic350 -s overrun -m engine --play\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render gt650 -t straight -s rev --analyze --play\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim compare speed400 duke390               " << th::dim() << "# compare 400cc singles side-by-side" << th::reset() << "\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim dyno street765 --step 500\n";
 }
 
 // Split optional "preset+tune" shorthand into (preset, inlineTune).
@@ -223,10 +223,10 @@ int cmdPresets() {
     printGroup("Motorcycles", "bike");
 
     std::cout << th::dim() << "  Aliases: " << th::reset()
-              << "inline3→i3 · inline4→i4 · crossplane→v8 · flatplane→v8flat · turbo/evo→i4turbo\n"
-              << "           quattro/i5→i5turbo · porsche/911→flat6 · 2jz/supra/i6→i6turbo · rx7/13b/wankel→rotary\n"
-              << "           hellcat/supercharged→v8sc · thumper/single→thumper500 · 2stroke/dirtbike→2t250\n"
-              << "           harley→vtwin45 · ducati→ltwin · boxer→boxer4 · triple→i3bike · superbike→i4bike · r1→i4cp · panigale→v4bike\n";
+              << "inline3→i3 · inline4→i4 · boxer→boxer4 · crossplane→v8 · flatplane→v8flat · turbo/evo→i4turbo\n"
+              << "           quattro/i5→i5turbo · porsche/911→flat6 · 2jz/supra/i6→i6turbo · hellcat/supercharged→v8sc · rx7/13b/wankel→rotary\n"
+              << "           re350/classic/thumper/350→classic350 · scrambler400/triumph400/400→speed400 · ktm390/390duke/390→duke390\n"
+              << "           re650/interceptor650/650→gt650 · triple765/765rs/triple/765→street765\n";
     return 0;
 }
 

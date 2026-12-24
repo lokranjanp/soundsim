@@ -31,6 +31,7 @@ struct Cylinder {
     bool sparkArmed = false, misfire = false, burning = false, firedThisCycle = false;
     double sparkAngle = 700, burnDur = 45, delay = 10, Q = 0, burnClock = 0, xb = 0, mFreshAtSpark = 0;
     double residual = 0.1;
+    double pIvc = kP0, VIvc = 1e-4, TIvc = 340.0; // trapped state at IVC for Woschni motored pressure
     // diagnostics
     double peakP = 0, lastPeakP = 0, cycleWork = 0, lastImep = 0, pPrevAc = kP0;
     double lastSparkAdv = 0;
@@ -41,16 +42,19 @@ struct Cylinder {
         double s = std::sin(th);
         return a * (1 - std::cos(th)) + l - std::sqrt(l * l - a * a * s * s);
     }
-    double dxdth(double phiDeg) const {          // m / rad
+    double dxdth(double phiDeg) const {          // m / rad (exact slider-crank velocity)
         double th = deg2rad(phiDeg), s = std::sin(th);
         if (rotary) return a * s;
         double c = std::cos(th);
         return a * s + a * a * s * c / std::sqrt(l * l - a * a * s * s);
     }
-    double d2xdth2(double phiDeg) const {        // m / rad^2 (2nd-order approximation)
+    double d2xdth2(double phiDeg) const {        // m / rad^2 (exact slider-crank acceleration)
         double th = deg2rad(phiDeg);
         if (rotary) return a * std::cos(th);
-        return a * (std::cos(th) + (a / l) * std::cos(2 * th));
+        double s = std::sin(th), c = std::cos(th);
+        double r2 = l * l - a * a * s * s;
+        double r = std::sqrt(r2);
+        return a * c + a * a * ((c * c - s * s) / r + (a * a * s * s * c * c) / (r2 * r));
     }
     double volume(double phiDeg) const { return Vc + A * x(phiDeg); }
 };

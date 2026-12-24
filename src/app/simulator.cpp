@@ -216,11 +216,14 @@ std::vector<DynoPoint> runDynoSweep(const EngineConfig& cfgIn, double fromRpm, d
         dp.rpm = r;
         dp.torqueNm = a.samples > 0 ? a.torqueSum / (double)a.samples : 0;
         dp.powerKw = dp.torqueNm * (r * 2.0 * kPi / 60.0) / 1000.0;
-        dp.bmepBar = (4.0 * kPi * dp.torqueNm / Vd) / 1e5;
+        const double effDisp = cfg.rotary ? Vd * 2.0 : Vd;
+        const double bmepMul = cfg.twoStroke ? (2.0 * kPi) : (4.0 * kPi);
+        const double cylVd = cfg.pistonArea() * cfg.stroke;
+        dp.bmepBar = (bmepMul * dp.torqueNm / effDisp) / 1e5;
         dp.imepBar = a.cycles > 0 ? (a.imepSum / (double)a.cycles) / 1e5 : 0;
         dp.peakPBar = a.cycles > 0 ? (a.peakPSum / (double)a.cycles) / 1e5 : 0;
         double airPerCyl = a.ivcCount > 0 ? a.freshAirSum / (double)a.ivcCount : 0;
-        dp.vePct = 100.0 * airPerCyl / (rhoRef * (Vd / cfg.numCylinders()));
+        dp.vePct = 100.0 * airPerCyl / (rhoRef * cylVd);
         dp.sparkDeg = tl.spark;
         dp.lambda = tl.lambda;
         dp.boostBar = tl.boostBar;

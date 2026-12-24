@@ -14,9 +14,9 @@ int AcousticNetwork::addPipe(double length, double dia, double T, double gamma, 
     p.delay = p.length / p.c * fs_;
     p.isExhaust = isExhaust;
     p.steep = steepness;
-    // Losses: visco-thermal wall loss grows ~sqrt(f) and with L/d; packing removes highs.
+    // Losses: turbulent visco-thermal wall/bend loss grows with L/d; packing removes highs.
     double ld = p.length / std::max(dia, 0.005);
-    double alpha = 0.012 * ld / 10.0 + 0.30 * absorption * p.length;
+    double alpha = 0.028 * ld / 10.0 + 0.30 * absorption * p.length;
     p.gain = std::exp(-alpha);
     double fc = 15000.0 / (1.0 + ld / 45.0);
     if (absorption > 0) fc = std::min(fc, 9000.0 * (1.0 - 0.65 * absorption) + 1200.0);
@@ -113,11 +113,16 @@ void AcousticNetwork::solveBoundaries() {
         double pUp, TUp, g;
         if (D >= 0) { pUp = kP0 + v.p; TUp = v.T; g = v.gamma; }
         else { pUp = std::max(kP0 + 2.0 * inc, 0.05 * kP0); TUp = p.T; g = p.gamma; }
-        double rho = std::max(pUp, 0.05 * kP0) / (kR * TUp);
+        pUp = std::max(pUp, 0.05 * kP0);
+        double rho = pUp / (kR * TUp);
         double effA = o.cd * o.area;
-        double K = effA * std::sqrt(2.0 * rho);
-        double m = solveOrifice(D, K, p.Z);
-        double mmax = chokedFlow(effA, std::max(pUp, 0.05 * kP0), TUp, g);
+        double K0 = effA * std::sqrt(2.0 * rho);
+        double m0 = solveOrifice(D, K0, p.Z);
+        double dpTrue = std::fabs(D - p.Z * m0);
+        double dpFrac = clampd(dpTrue / pUp, 0.0, 0.472);
+        double Y = 1.0 - 0.62 * dpFrac;
+        double m = solveOrifice(D, K0 * Y, p.Z);
+        double mmax = chokedFlow(effA, pUp, TUp, g);
         m = clampd(m, -mmax, mmax);
         p.out[o.e.end] = inc + p.Z * m;
         o.mdot = m;

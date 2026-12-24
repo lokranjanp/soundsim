@@ -97,7 +97,9 @@ std::string finalizeConfig(EngineConfig& c) {
     if (c.limiterRpm <= c.redlineRpm) c.limiterRpm = c.redlineRpm + (c.isBike() ? 300 : 200);
     if (c.wallTemp <= 0) c.wallTemp = c.airCooled ? 520 : 440;
     if (c.knockCR <= 0) {
-        c.knockCR = (c.airCooled ? 9.5 : 10.8) + (0.086 - c.bore) * 60.0; // small bores tolerate more CR
+        // Pent-roof 4-valve central-plug chambers tolerate ~1.0 CR more than 2-valve chambers
+        double headBonus = (c.valves.intakeCount >= 2) ? 0.9 : 0.0;
+        c.knockCR = (c.airCooled ? 9.6 : 11.0) + headBonus + (0.086 - c.bore) * 60.0;
     }
     if (c.vehicle.gears.empty()) c.vehicle.gears = {1.0};
     if (c.idleRpm < 300) c.idleRpm = 300;

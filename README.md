@@ -1,17 +1,20 @@
 # soundsim
 
-Physics-based internal combustion engine and exhaust/intake acoustic simulator written in C++20. Runs a 1-D digital-waveguide gas-dynamics network (with nonlinear exhaust wave steepening and thermal sound-speed modulation) coupled to a single-zone thermodynamic cylinder model, forced induction (turbocharger with BOV / surge flutter & Roots supercharger), crank/drivetrain dynamics, ECU controls, 3-D stereo mic propagation, and a natural Hadamard diffuse output stage — simulating at 96 kHz and decimating via windowed-sinc FIR to 48 kHz 24-bit WAV or live macOS AudioToolbox output.
+Physics-based internal combustion engine and exhaust/intake acoustic simulator written in C++20. Runs a 1-D digital-waveguide gas-dynamics network (with coupled compressible valve/orifice flow, turbulent pipe friction, nonlinear exhaust wave steepening, and thermal sound-speed modulation) coupled to a single-zone thermodynamic cylinder model (exact slider-crank kinematics, `cv(T)`/`gamma(T)`, Woschni combustion swirl heat transfer, RPM-dependent pent-roof knock model, Chen-Flynn `P_max`-coupled FMEP), forced induction (turbocharger with turbine backpressure + BOV/surge flutter & Roots supercharger), drivetrain dynamics, 3-D stereo mic propagation, and a Hadamard diffuse output stage — simulating at 96 kHz and decimating via windowed-sinc FIR to 48 kHz 24-bit WAV or live macOS AudioToolbox output.
 
-## Built-in Presets (28)
+## Built-in Presets (21)
 
 - **Cars (16)**:
   - Naturally aspirated: `i3`, `i4`, `boxer4` (unequal-length headers), `flat6` (air-cooled 911-like flat-6), `v4` (90° shared-pin V4), `v6`, `v8` (cross-plane + H-pipe), `v8flat` (flat-plane 9000 rpm V8), `v10` (72° ITB V10 screamer), `v12` (65° V12), `rotary` (1.3 L twin-rotor 13B-like Wankel)
   - Forced induction: `i4turbo` (1.4 bar rally turbo + flutter), `i5turbo` (2.2 L 5-cyl Quattro-like turbo + surge flutter), `i6turbo` (3.0 L 2JZ-like single turbo + crisp BOV), `v6turbo` (3.0 L twin-turbo V6), `v8sc` (6.2 L Roots supercharged V8)
-- **Motorcycles (12)**:
-  - Singles & 2-strokes: `thumper500` (air-cooled long-stroke OHV carb single), `thumper650` (air-cooled high-CR single), `single690` (liquid-cooled 12.6:1 single), `2t250` (249 cc 2-stroke dirt bike with crankcase reed pumping & tuned expansion chamber)
-  - Twins, triples & fours: `twin270` (270° parallel twin), `v3` (90° uneven V3), `vtwin45` (45° air-cooled single-pin V-twin), `ltwin` (90° single-pin L-twin), `i3bike`, `i4bike` (flat-plane 13k rpm), `i4cp` (cross-plane R1-like I4), `v4bike` (90° twin-pulse V4)
+- **Motorcycles (5 — real-world factory engine & drivetrain specs)**:
+  - `classic350` — **Royal Enfield Classic 350** (J-series 349 cc air/oil-cooled long-stroke single, 72 × 85.8 mm, 9.5:1, SOHC 2v, 32 mm EFI, 5-speed, 195 kg kerb)
+  - `speed400` — **Triumph Speed 400 / Scrambler 400 X** (TR-series 398 cc liquid-cooled single, 89 × 64 mm, 12.0:1, DOHC 4v, 6-speed, 179 kg kerb)
+  - `duke390` — **2024+ KTM 390 Duke** (LC4c 399 cc liquid-cooled single, 89 × 64 mm, 12.6:1, DOHC 4v, 46 mm RBW EFI, quickshifter, 6-speed, 165 kg kerb)
+  - `gt650` — **Royal Enfield Continental GT 650** (648 cc air/oil-cooled 270° parallel twin, 78 × 67.8 mm, 9.5:1, SOHC 8v, dual 34 mm EFI, twin pipes, 6-speed, 212 kg kerb)
+  - `street765` — **2023+ Triumph Street Triple 765 RS** (765 cc liquid-cooled 120° inline-3, 78 × 53.4 mm, 13.25:1, DOHC 12v, quickshifter, 76/41 primary whistle, 6-speed, 188 kg kerb)
 
-See `examples/` for custom `.cfg` builds: [screamer_v10.cfg](examples/screamer_v10.cfg), [bullet_535_straightpipe.cfg](examples/bullet_535_straightpipe.cfg), and [turbo_boxer4.cfg](examples/turbo_boxer4.cfg).
+See `examples/` for custom `.cfg` builds: [screamer_v10.cfg](examples/screamer_v10.cfg), [gt650_cafe_megaphones.cfg](examples/gt650_cafe_megaphones.cfg), and [turbo_boxer4.cfg](examples/turbo_boxer4.cfg).
 
 ## Easy One-Word Tuning Presets + Granular Overrides
 
@@ -38,55 +41,56 @@ cmake --build cmake-build-release
 ## Live Interactive Cockpit
 
 ```sh
-soundsim play                      # open all 28 engines live (starts on v8)
-soundsim play i5turbo -t straight  # start directly on a tuned build
+soundsim play                       # open all 21 engines live (starts on v8)
+soundsim play street765 -t sport    # start directly on a tuned Triumph 765 RS
 ```
 
 Cockpit controls (supports Kitty key-release protocol for true hold-to-press pedals, with automatic repeat fallback on older terminals):
 
 - **`W` / `↑`** hold gas · **`S` / `↓`** hold brake · **`Space`** crisp rev blip · **`0`–`9`** latch steady throttle
 - **`X` / `Z`** gear up / down (with quickshifter / rev-match downshifts) · **`V`** clutch · **`G`** toggle automatic gearbox
-- **`←` / `→`** switch between all 28 engines live (glitch-free crossfade) · **`T`** cycle tuning profiles live
+- **`←` / `→`** switch between all 21 engines live (glitch-free crossfade) · **`T`** cycle tuning profiles live
 - **`A`** toggle auto-drive demo (idle, blips, limiter, standing launch, cruise & downshifts)
 - **`C`** cycle mic (`exhaust` / `engine` / `cabin` or `rider` / `passby` / `far`) · **`R`** record live 24-bit WAV · **`E`** ignition / starter · **`+`/`-`** volume · **`Q`** quit
 
 ## CLI Usage
 
 ```sh
-soundsim presets                           # list all 28 presets & aliases
+soundsim presets                           # list all 21 presets & aliases
 soundsim tunes                             # list all one-word tuning bundles
-soundsim info rotary                       # geometry, 1080° firing cycle diagram & exhaust layout
-soundsim info 2t250                        # 360° two-stroke port & expansion-chamber specs
+soundsim info street765                    # geometry, firing cycle diagram & exhaust layout
+soundsim info gt650                        # 270° twin firing intervals & dual exhaust specs
 soundsim params                            # list all granular --set overrides grouped by subsystem
 soundsim mics                              # list mic positions (exhaust, engine, cabin, rider, passby, far)
 soundsim scenarios                         # list scenarios (idle, rev, sweep, limiter, startup, drive, cruise, overrun)
 
 # Render 24-bit stereo WAV + acoustic analysis + optional speaker playback (macOS)
+soundsim render classic350 -s overrun -m engine --analyze --play
+soundsim render gt650 -t straight -s rev --analyze --play
+soundsim render duke390 -s drive -m rider --play
+soundsim render street765 -s rev --analyze --play
 soundsim render v8 -t crackle -s rev --analyze --play
-soundsim render i5turbo -s rev --analyze --play
-soundsim render thumper500 -t straight -s overrun -m engine --play
-soundsim render 2t250 -s rev --analyze --play
-soundsim render v4bike -s drive -m rider -o panigale.wav --telemetry panigale.csv
 
 # Custom keyframe script (step `T=V`, ramp `T~V`)
 soundsim render i4 --script "rpm:0=2000,rpm:4~7500,thr:0=1" -m exhaust --analyze
 
 # Export, customize & run config files
-soundsim dump v8 -t track --set exhaust.muffler_chambers=0 -o my_track_v8.cfg
-soundsim render -c examples/screamer_v10.cfg -s rev --play
+soundsim dump gt650 -t sport --set exhaust.muffler_absorption=0.18 -o my_gt650.cfg
+soundsim render -c examples/gt650_cafe_megaphones.cfg -s rev --play
 
 # Headless dyno sweep with terminal Torque/HP plot
-soundsim dyno i6turbo --step 500 --csv i6turbo_dyno.csv
+soundsim dyno street765 --step 500 --csv street765_dyno.csv
+soundsim dyno classic350 --step 250
 
 # Side-by-side physics & acoustics comparison (supports preset+tune shorthand)
+soundsim compare speed400 duke390
+soundsim compare gt650 gt650+straight
 soundsim compare v8 v8+straight
-soundsim compare i4 i4+turbo
-soundsim compare thumper500 single690 -m engine
 
 # Analyze any WAV file (spectrum, bands, spectral centroid, engine orders)
-soundsim analyze v8_rev.wav --rpm 2400 --cyl 8
+soundsim analyze street765_rev.wav --rpm 6000 --cyl 3
 
-# Verify network validity, idle stability, dyno/boost & acoustics across all 28 presets
+# Verify network validity, idle stability, dyno/boost & acoustics across all 21 presets
 soundsim selftest
 ```
 
@@ -95,9 +99,9 @@ Add `--color` or `--no-color` to force ANSI colors on or off (auto-detects TTY).
 ## Architecture
 
 - `src/cli/` — motorsport ANSI theme (sub-character tachometer & G-meter, 360°/720°/1080° firing timelines, dual-axis dyno plot) and full-screen live interactive cockpit (`cockpit.*`)
-- `src/core/` — constants + denormal flushing (`flushDenormals`), deterministic xorshift64\* RNG, DSP (`DelayLine`, `OnePoleLP/HP`, `Biquad`, `Decimator`), engine/boost/tune schema, config exporter, and 28 presets
-- `src/sim/network.*` — 1-D bidirectional digital-waveguide pipe network (mass-conserving AC wall attenuation with DC baseline tracker, nonlinear finite-amplitude exhaust wave steepening for rasp, thermal sound-speed modulation, biased radiating open ends, scattering junctions, 0-D plenum/airbox volumes, implicit choked orifices)
-- `src/sim/engine.*` — single-zone cylinder thermodynamics (`cv(T)`/`gamma(T)`), 4-stroke / 2-stroke crankcase-reed / twin-rotor Wankel cycles, Wiebe heat release, Woschni heat transfer, Chen-Flynn friction, turbocharger spool/whistle/BOV surge flutter, 4-harmonic Roots supercharger whine, ECU (PI idle + proportional spark reserve, DFCO + exit dashpot, overrun crackle-tune, fuel/spark limiter), sharp crack-and-cool afterfires, drivetrain, modal block/fin radiation, and Mach-capped tailpipe jet noise
+- `src/core/` — constants + denormal flushing (`flushDenormals`), deterministic xorshift64\* RNG, DSP (`DelayLine`, `OnePoleLP/HP`, `Biquad`, `Decimator`), engine/boost/tune schema, config exporter, and 21 presets
+- `src/sim/network.*` — 1-D bidirectional digital-waveguide pipe network (mass-conserving AC wall attenuation with DC baseline tracker, turbulent pipe losses, nonlinear finite-amplitude exhaust wave steepening for rasp, thermal sound-speed modulation, biased radiating open ends, scattering junctions, 0-D plenum/airbox volumes, two-pass compressible choked orifices)
+- `src/sim/engine.*` — single-zone cylinder thermodynamics (`cv(T)`/`gamma(T)`), exact analytical slider-crank kinematics, 4-stroke / 2-stroke crankcase-reed / twin-rotor Wankel cycles, Wiebe heat release (rich-peak flame speed), Woschni 1967 combustion swirl heat transfer (`p - p_motored`), RPM-dependent pent-roof knock model, Chen-Flynn `P_max`-coupled FMEP, turbocharger spool/backpressure/whistle/BOV surge flutter, 4-harmonic Roots supercharger whine, ECU (PI idle + proportional spark reserve, DFCO + exit dashpot, overrun crackle-tune, fuel/spark limiter), sharp crack-and-cool afterfires, rotational-inertia drivetrain, modal block/fin radiation, Nyquist-safe gear whine, and Mach-capped tailpipe jet noise
 - `src/sim/mixer.*` — 3-D point-source propagation + `MasterStage` (4-line Hadamard diffuse outdoor space, cabin resonance, live recorder AGC & smooth soft limiter)
 - `src/app/` — scenario/keyframe driver, WAV renderer, telemetry CSV logger, and dyno sweep runner
 - `src/io/` — 24-bit PCM WAV reader/writer and macOS AudioToolbox live output

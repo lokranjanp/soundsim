@@ -356,238 +356,131 @@ std::vector<EngineConfig> build() {
         v.push_back(c);
     }
 
-    // ---------------------------------------------------------------- bikes
-    {   // Royal Enfield Bullet 500-like long-stroke air-cooled thumper
+    // ---------------------------------------------------------------- bikes (real-world factory specs)
+    {   // Royal Enfield Classic 350 (J-series, 349 cc)
+        // Factory: 72.0 x 85.8 mm, 9.5:1 CR, 20.2 bhp (15.1 kW) @ 6100 rpm, 27.0 Nm @ 4000 rpm, 195 kg kerb
         EngineConfig c = bikeBase();
-        c.name = "thumper500"; c.description = "499 cc air-cooled long-stroke single, OHV 2v, carb, peashooter (Royal Enfield Bullet 500-like)";
+        c.name = "classic350";
+        c.description = "349 cc air/oil-cooled long-stroke single, SOHC 2v, 32 mm EFI, peashooter (RE Classic 350)";
         setCylinders(c, {0}, {0});
-        c.bore = 0.084; c.stroke = 0.090; c.conrod = 0.162; c.compression = 8.5;
-        c.valves = {1, 0.040, 0.0085, 12, 52, 1, 0.034, 0.0080, 55, 18, 0.60};
-        c.intake.throttleDia = 0.029; c.intake.runnerLength = 0.25; c.intake.runnerDia = 0.030;
-        c.intake.airboxVolume = 0.004; c.intake.snorkelLength = 0.12; c.intake.snorkelDia = 0.032; c.intake.airTemp = 315;
-        c.exhaust.headerLength = 0.95; c.exhaust.headerDia = 0.038; c.exhaust.groups = {{0}};
-        c.exhaust.collectorLength = 0.15; c.exhaust.collectorDia = 0.038;
-        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.55; c.exhaust.mufflerDia = 0.075; c.exhaust.mufflerAbsorption = 0.25;
-        c.exhaust.tailLength = 0.12; c.exhaust.tailDia = 0.030; c.exhaust.headerTemp = 850; c.exhaust.popRate = 25;
-        c.exhaust.rasp = 1.15; c.exhaust.crackle = 0.35; c.exhaust.valveTurbulence = 1.2;
-        c.flywheelInertia = 0.085; c.recipMass = 0.78;
-        c.airCooled = true; c.carbureted = true; c.decelFuelCut = false; c.limiterSparkCut = true;
-        c.idleRpm = 900; c.redlineRpm = 5500; c.limiterRpm = 5650;
-        c.burnDuration = 58; c.cyclicVariability = 0.10;
-        c.vehicle.mass = 270; c.vehicle.gears = {2.65, 1.77, 1.30, 1.04, 0.86}; c.vehicle.finalDrive = 5.44;
-        c.vehicle.clutchTorque = 80; c.vehicle.quickshifter = false;
-        c.sound.mechGain = 2.2; c.sound.finRinging = 1.0;
+        c.bore = 0.0720; c.stroke = 0.0858; c.conrod = 0.142; c.compression = 9.5;
+        c.valves = {1, 0.0365, 0.0090, 12, 48, 1, 0.0315, 0.0085, 48, 12, 0.62};
+        c.intake.throttleDia = 0.032; c.intake.runnerLength = 0.22; c.intake.runnerDia = 0.033;
+        c.intake.airboxVolume = 0.0045; c.intake.snorkelLength = 0.14; c.intake.snorkelDia = 0.036; c.intake.airTemp = 315;
+        c.exhaust.headerLength = 0.78; c.exhaust.headerDia = 0.035; c.exhaust.groups = {{0}};
+        c.exhaust.collectorLength = 0.14; c.exhaust.collectorDia = 0.037;
+        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.56; c.exhaust.mufflerDia = 0.088; c.exhaust.mufflerAbsorption = 0.36;
+        c.exhaust.tailLength = 0.12; c.exhaust.tailDia = 0.034; c.exhaust.headerTemp = 840; c.exhaust.popRate = 10;
+        c.exhaust.rasp = 0.85; c.exhaust.crackle = 0.18; c.exhaust.valveTurbulence = 1.10;
+        c.flywheelInertia = 0.068; c.recipMass = 0.48;
+        c.airCooled = true; c.carbureted = false; c.decelFuelCut = false; c.limiterSparkCut = false;
+        c.idleRpm = 1050; c.redlineRpm = 6500; c.limiterRpm = 6850;
+        c.burnDuration = 50; c.cyclicVariability = 0.075;
+        c.vehicle.mass = 270; c.vehicle.wheelRadius = 0.315; c.vehicle.cdA = 0.60;
+        c.vehicle.gears = {2.615, 1.706, 1.300, 1.040, 0.875}; c.vehicle.finalDrive = 6.476; // 2.313 pri * 2.800 fin
+        c.vehicle.clutchTorque = 75; c.vehicle.quickshifter = false;
+        c.sound.mechGain = 1.65; c.sound.finRinging = 0.85;
         v.push_back(c);
     }
-    {   // Big-bore air-cooled high-compression single
+    {   // Triumph Speed 400 / Scrambler 400 X (TR-series, 398 cc)
+        // Factory: 89.0 x 64.0 mm, 12.0:1 CR, 39.5 bhp (29.4 kW) @ 8000 rpm, 37.5 Nm @ 6500 rpm, 179 kg kerb
         EngineConfig c = bikeBase();
-        c.name = "thumper650"; c.description = "644 cc air-cooled high-compression single, SOHC 4v, 40 mm carb, free-flow can";
+        c.name = "speed400";
+        c.description = "398 cc liquid-cooled single, DOHC 4v, Bosch RBW EFI (Triumph Speed 400 / Scrambler 400 X)";
         setCylinders(c, {0}, {0});
-        c.bore = 0.100; c.stroke = 0.082; c.conrod = 0.145; c.compression = 10.8;
-        c.valves = {2, 0.037, 0.0095, 15, 50, 2, 0.031, 0.0090, 50, 15, 0.62};
-        c.intake.throttleDia = 0.040; c.intake.runnerLength = 0.22; c.intake.runnerDia = 0.040;
-        c.intake.airboxVolume = 0.006; c.intake.snorkelLength = 0.15; c.intake.snorkelDia = 0.045;
-        c.exhaust.headerLength = 0.80; c.exhaust.headerDia = 0.042; c.exhaust.groups = {{0}};
-        c.exhaust.collectorLength = 0.15; c.exhaust.collectorDia = 0.045;
-        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.45; c.exhaust.mufflerDia = 0.095; c.exhaust.mufflerAbsorption = 0.4;
-        c.exhaust.tailLength = 0.10; c.exhaust.tailDia = 0.040; c.exhaust.popRate = 30;
-        c.exhaust.rasp = 1.25; c.exhaust.crackle = 0.45; c.exhaust.valveTurbulence = 1.25;
-        c.flywheelInertia = 0.055; c.recipMass = 0.68;
-        c.airCooled = true; c.carbureted = true; c.decelFuelCut = false; c.limiterSparkCut = true;
-        c.idleRpm = 1200; c.redlineRpm = 7000; c.limiterRpm = 7200;
-        c.burnDuration = 50; c.cyclicVariability = 0.09;
-        c.vehicle.mass = 230; c.vehicle.gears = {2.77, 1.87, 1.41, 1.15, 0.96}; c.vehicle.finalDrive = 6.2;
-        c.vehicle.clutchTorque = 110; c.vehicle.quickshifter = false;
-        c.sound.mechGain = 1.6; c.sound.finRinging = 0.9;
+        c.bore = 0.0890; c.stroke = 0.0640; c.conrod = 0.108; c.compression = 12.0;
+        c.valves = {2, 0.0355, 0.0098, 16, 50, 2, 0.0295, 0.0092, 48, 14, 0.64};
+        c.intake.throttleDia = 0.044; c.intake.runnerLength = 0.165; c.intake.runnerDia = 0.043;
+        c.intake.airboxVolume = 0.0065; c.intake.snorkelLength = 0.14; c.intake.snorkelDia = 0.050;
+        c.exhaust.headerLength = 0.52; c.exhaust.headerDia = 0.042; c.exhaust.groups = {{0}};
+        c.exhaust.collectorLength = 0.14; c.exhaust.collectorDia = 0.046;
+        c.exhaust.mufflerChambers = 2; c.exhaust.mufflerLength = 0.44; c.exhaust.mufflerDia = 0.104; c.exhaust.mufflerAbsorption = 0.34;
+        c.exhaust.tailLength = 0.08; c.exhaust.tailDia = 0.042; c.exhaust.popRate = 10;
+        c.exhaust.rasp = 0.95; c.exhaust.crackle = 0.22; c.exhaust.valveTurbulence = 1.0;
+        c.flywheelInertia = 0.036; c.recipMass = 0.44;
+        c.airCooled = false; c.decelFuelCut = true; c.limiterSparkCut = true;
+        c.idleRpm = 1400; c.redlineRpm = 9500; c.limiterRpm = 9800;
+        c.burnDuration = 41; c.cyclicVariability = 0.055;
+        c.vehicle.mass = 254; c.vehicle.wheelRadius = 0.298; c.vehicle.cdA = 0.52;
+        c.vehicle.gears = {2.833, 1.933, 1.421, 1.143, 0.957, 0.840}; c.vehicle.finalDrive = 8.139; // 2.839 pri * 2.867 fin
+        c.vehicle.clutchTorque = 100; c.vehicle.quickshifter = false;
+        c.sound.mechGain = 1.15;
         v.push_back(c);
     }
-    {   // KTM 690 LC4-like high-compression single
+    {   // KTM 390 Duke (2024+ LC4c, 399 cc)
+        // Factory: 89.0 x 64.0 mm, 12.6:1 CR, 45 bhp (33.5 kW) @ 8500 rpm, 39.0 Nm @ 7000 rpm, 165 kg kerb
         EngineConfig c = bikeBase();
-        c.name = "single690"; c.description = "693 cc liquid-cooled 12.6:1 single, SOHC 4v, EFI (KTM 690 LC4-like)";
+        c.name = "duke390";
+        c.description = "399 cc liquid-cooled LC4c single, DOHC 4v, 46 mm RBW EFI, quickshifter (2024+ KTM 390 Duke)";
         setCylinders(c, {0}, {0});
-        c.bore = 0.105; c.stroke = 0.080; c.conrod = 0.145; c.compression = 12.6;
-        c.valves = {2, 0.042, 0.0110, 20, 55, 2, 0.034, 0.0100, 50, 18, 0.62};
-        c.intake.throttleDia = 0.050; c.intake.runnerLength = 0.30; c.intake.runnerDia = 0.046;
-        c.intake.airboxVolume = 0.007; c.intake.snorkelLength = 0.20; c.intake.snorkelDia = 0.055;
-        c.exhaust.headerLength = 0.85; c.exhaust.headerDia = 0.045; c.exhaust.groups = {{0}};
-        c.exhaust.collectorLength = 0.15; c.exhaust.collectorDia = 0.048;
-        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.40; c.exhaust.mufflerDia = 0.11; c.exhaust.mufflerAbsorption = 0.5;
-        c.exhaust.tailLength = 0.08; c.exhaust.tailDia = 0.042;
-        c.flywheelInertia = 0.045; c.recipMass = 0.66;
-        c.idleRpm = 1550; c.redlineRpm = 8500; c.limiterRpm = 8800;
-        c.burnDuration = 45; c.cyclicVariability = 0.07;
-        c.vehicle.mass = 230; c.vehicle.gears = {2.50, 1.75, 1.38, 1.13, 0.96, 0.84}; c.vehicle.finalDrive = 5.4; c.vehicle.clutchTorque = 120;
-        c.sound.mechGain = 1.2;
+        c.bore = 0.0890; c.stroke = 0.0640; c.conrod = 0.106; c.compression = 12.6;
+        c.valves = {2, 0.0375, 0.0110, 20, 56, 2, 0.0315, 0.0102, 54, 18, 0.66};
+        c.intake.throttleDia = 0.046; c.intake.runnerLength = 0.18; c.intake.runnerDia = 0.046;
+        c.intake.airboxVolume = 0.0070; c.intake.snorkelLength = 0.14; c.intake.snorkelDia = 0.054;
+        c.exhaust.headerLength = 0.45; c.exhaust.headerDia = 0.044; c.exhaust.groups = {{0}};
+        c.exhaust.collectorLength = 0.14; c.exhaust.collectorDia = 0.048;
+        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.34; c.exhaust.mufflerDia = 0.112; c.exhaust.mufflerAbsorption = 0.34;
+        c.exhaust.tailLength = 0.06; c.exhaust.tailDia = 0.044; c.exhaust.popRate = 14;
+        c.exhaust.rasp = 1.15; c.exhaust.crackle = 0.40; c.exhaust.valveTurbulence = 1.10;
+        c.flywheelInertia = 0.028; c.recipMass = 0.41;
+        c.airCooled = false; c.decelFuelCut = false; c.limiterSparkCut = true;
+        c.idleRpm = 1500; c.redlineRpm = 10000; c.limiterRpm = 10400;
+        c.burnDuration = 38; c.cyclicVariability = 0.060;
+        c.vehicle.mass = 240; c.vehicle.wheelRadius = 0.298; c.vehicle.cdA = 0.49;
+        c.vehicle.gears = {2.667, 1.857, 1.421, 1.143, 0.957, 0.840}; c.vehicle.finalDrive = 8.190; // 2.667 pri * 3.071 fin
+        c.vehicle.clutchTorque = 110; c.vehicle.quickshifter = true;
+        c.sound.mechGain = 1.25;
         v.push_back(c);
     }
-    {   // Two-Stroke Dirt Bike 250 cc (crankcase reed + tuned expansion chamber!)
+    {   // Royal Enfield Continental GT 650 (648 cc 270-deg parallel twin)
+        // Factory: 78.0 x 67.8 mm, 9.5:1 CR, 47.0 bhp (34.9 kW) @ 7250 rpm, 52.3 Nm @ 5150 rpm, 212 kg kerb
         EngineConfig c = bikeBase();
-        c.name = "2t250"; c.description = "249 cc two-stroke dirt bike, reed valve & tuned expansion chamber (CR250/YZ250-like)";
-        c.twoStroke = true;
-        setCylinders(c, {0}, {0});
-        c.bore = 0.0664; c.stroke = 0.072; c.conrod = 0.125; c.compression = 9.0;
-        // EVO = 86 BBDC (opens at 94 deg, closes 266 deg); transfer ports 62 BBDC (118..242 deg)
-        c.valves = {2, 0.032, 0.0110, 62, 62, 1, 0.044, 0.0120, 86, 86, 0.70};
-        c.intake.throttleDia = 0.038; c.intake.runnerLength = 0.14; c.intake.runnerDia = 0.036;
-        c.intake.airboxVolume = 0.0035; c.intake.snorkelLength = 0.14; c.intake.snorkelDia = 0.044;
-        c.exhaust.headerLength = 0.22; c.exhaust.headerDia = 0.042; c.exhaust.groups = {{0}};
-        c.exhaust.collectorLength = 0.20; c.exhaust.collectorDia = 0.056;
-        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.28; c.exhaust.mufflerDia = 0.050; c.exhaust.mufflerAbsorption = 0.35;
-        c.exhaust.tailLength = 0.06; c.exhaust.tailDia = 0.030; c.exhaust.headerTemp = 820; c.exhaust.tailTemp = 520;
-        c.exhaust.rasp = 1.25; c.exhaust.crackle = 0.25; c.exhaust.popRate = 12; c.exhaust.valveTurbulence = 1.15;
-        c.flywheelInertia = 0.014; c.recipMass = 0.28;
-        c.carbureted = true; c.decelFuelCut = false; c.limiterSparkCut = true;
-        c.idleRpm = 1700; c.redlineRpm = 9200; c.limiterRpm = 9500;
-        c.burnDuration = 42; c.cyclicVariability = 0.11;
-        c.vehicle.mass = 185; c.vehicle.gears = {2.15, 1.65, 1.32, 1.08, 0.89}; c.vehicle.finalDrive = 5.4;
-        c.vehicle.clutchTorque = 95; c.vehicle.quickshifter = false;
-        c.sound.mechGain = 1.3;
-        v.push_back(c);
-    }
-    {   // 270-degree crank parallel twin (Yamaha CP2-like)
-        EngineConfig c = bikeBase();
-        c.name = "twin270"; c.description = "689 cc 270-deg crank parallel twin, DOHC 8v, 2-into-1 (Yamaha CP2-like)";
+        c.name = "gt650";
+        c.description = "648 cc air/oil-cooled 270-deg parallel twin, SOHC 8v, dual 34 mm EFI (RE Continental GT 650)";
         setCylinders(c, {0, 0}, {0, 270});
-        c.bore = 0.080; c.stroke = 0.0686; c.conrod = 0.120; c.compression = 11.5;
-        c.valves = {2, 0.031, 0.0085, 20, 50, 2, 0.025, 0.0080, 45, 15, 0.62};
-        c.intake.throttleDia = 0.038; c.intake.runnerLength = 0.22; c.intake.runnerDia = 0.036;
-        c.intake.airboxVolume = 0.009; c.intake.snorkelLength = 0.15; c.intake.snorkelDia = 0.045;
-        c.exhaust.headerLength = 0.60; c.exhaust.headerDia = 0.038; c.exhaust.groups = {{0, 1}};
-        c.exhaust.collectorLength = 0.20; c.exhaust.collectorDia = 0.045; c.exhaust.midLength = 0.30; c.exhaust.midDia = 0.045;
-        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.40; c.exhaust.mufflerDia = 0.14; c.exhaust.mufflerAbsorption = 0.5;
-        c.exhaust.tailLength = 0.12; c.exhaust.tailDia = 0.042; c.exhaust.popRate = 10;
-        c.flywheelInertia = 0.040; c.recipMass = 0.36; c.idleRpm = 1250; c.redlineRpm = 10000; c.limiterRpm = 10300;
-        c.burnDuration = 40;
-        c.vehicle.gears = {2.846, 2.125, 1.632, 1.300, 1.091, 0.964}; c.vehicle.finalDrive = 5.17;
+        c.bore = 0.0780; c.stroke = 0.0678; c.conrod = 0.115; c.compression = 9.5;
+        c.valves = {2, 0.0295, 0.0086, 14, 48, 2, 0.0250, 0.0080, 46, 12, 0.61};
+        c.intake.throttleDia = 0.034; c.intake.runnerLength = 0.21; c.intake.runnerDia = 0.035;
+        c.intake.airboxVolume = 0.0075; c.intake.snorkelLength = 0.16; c.intake.snorkelDia = 0.050;
+        c.exhaust.headerLength = 0.68; c.exhaust.headerDia = 0.036; c.exhaust.groups = {{0}, {1}};
+        c.exhaust.dual = true; c.exhaust.crossover = true; c.exhaust.crossoverLength = 0.18; c.exhaust.crossoverDia = 0.030;
+        c.exhaust.collectorLength = 0.14; c.exhaust.collectorDia = 0.039;
+        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.50; c.exhaust.mufflerDia = 0.098; c.exhaust.mufflerAbsorption = 0.34;
+        c.exhaust.tailLength = 0.10; c.exhaust.tailDia = 0.039; c.exhaust.popRate = 12;
+        c.exhaust.rasp = 0.95; c.exhaust.crackle = 0.30; c.exhaust.valveTurbulence = 1.05;
+        c.flywheelInertia = 0.052; c.recipMass = 0.38;
+        c.airCooled = true; c.decelFuelCut = false; c.limiterSparkCut = true;
+        c.idleRpm = 1200; c.redlineRpm = 7400; c.limiterRpm = 7650;
+        c.burnDuration = 45; c.cyclicVariability = 0.065;
+        c.vehicle.mass = 287; c.vehicle.wheelRadius = 0.310; c.vehicle.cdA = 0.48;
+        c.vehicle.gears = {2.615, 1.813, 1.429, 1.190, 1.040, 0.962}; c.vehicle.finalDrive = 5.195; // 2.051 pri * 2.533 fin
+        c.vehicle.clutchTorque = 135; c.vehicle.quickshifter = false;
+        c.sound.mechGain = 1.45; c.sound.finRinging = 0.75;
         v.push_back(c);
     }
-    {   // 90-degree V3 750 cc bike/race engine (2-front/1-rear, shared outer pin)
+    {   // Triumph Street Triple 765 RS (2023+, 765 cc inline-3)
+        // Factory: 78.0 x 53.4 mm, 13.25:1 CR, 128.2 bhp (130 PS) @ 12000 rpm, 80.0 Nm @ 9500 rpm, 188 kg kerb
         EngineConfig c = bikeBase();
-        c.name = "v3"; c.description = "748 cc 90-deg V3, DOHC 12v, shared-pin crank (0-180-450 uneven triple), 3-into-1";
-        // Front bank (-45): cyl 1 (pin 315) & cyl 3 (pin 135); rear bank (+45): cyl 2 (shares pin 315).
-        setCylinders(c, {-45, 45, -45}, {0, 450, 180}, {0, 1, 0});
-        c.bore = 0.076; c.stroke = 0.055; c.conrod = 0.104; c.compression = 12.2;
-        c.valves = {2, 0.030, 0.0092, 22, 50, 2, 0.0245, 0.0085, 45, 15, 0.62};
-        c.intake.throttleDia = 0.042; c.intake.runnerLength = 0.17; c.intake.runnerDia = 0.038;
-        c.intake.airboxVolume = 0.008; c.intake.snorkelLength = 0.20; c.intake.snorkelDia = 0.052;
-        c.exhaust.headerLength = 0.55; c.exhaust.headerDia = 0.037; c.exhaust.groups = {{0, 1, 2}};
-        c.exhaust.collectorLength = 0.22; c.exhaust.collectorDia = 0.048; c.exhaust.midLength = 0.20; c.exhaust.midDia = 0.048;
-        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.36; c.exhaust.mufflerDia = 0.11; c.exhaust.mufflerAbsorption = 0.4;
-        c.exhaust.tailLength = 0.08; c.exhaust.tailDia = 0.045; c.exhaust.popRate = 10;
-        c.flywheelInertia = 0.032; c.recipMass = 0.27; c.idleRpm = 1200; c.redlineRpm = 12000; c.limiterRpm = 12300;
-        c.burnDuration = 39;
-        c.vehicle.gears = {2.58, 1.94, 1.56, 1.33, 1.18, 1.07}; c.vehicle.finalDrive = 4.55;
-        v.push_back(c);
-    }
-    {   // 45-degree air-cooled V-twin (Harley-Davidson-like)
-        EngineConfig c = bikeBase();
-        c.name = "vtwin45"; c.description = "1746 cc 45-deg air-cooled V-twin, single crankpin (0-405), shotgun pipes (Harley-Davidson-like)";
-        // Shared crankpin at 337.5 deg: cyl 1 (-22.5) fires 0, cyl 2 (+22.5) fires 405 -> 405-315 intervals
-        setCylinders(c, {-22.5, 22.5}, {0, 405}, {0, 1});
-        c.bore = 0.100; c.stroke = 0.1111; c.conrod = 0.189; c.compression = 10.0;
-        c.valves = {1, 0.0495, 0.0127, 15, 35, 1, 0.0406, 0.0127, 50, 10, 0.60};
-        c.intake.itb = false; c.intake.throttleDia = 0.055; c.intake.throttleBodyLength = 0.10; c.intake.plenumVolume = 0.0005;
-        c.intake.runnerLength = 0.15; c.intake.runnerDia = 0.045;
-        c.intake.airboxVolume = 0.003; c.intake.snorkelLength = 0.08; c.intake.snorkelDia = 0.060;
-        c.exhaust.headerLength = 0.90; c.exhaust.headerDia = 0.045; c.exhaust.groups = {{0}, {1}}; c.exhaust.dual = true;
-        c.exhaust.collectorLength = 0.10; c.exhaust.collectorDia = 0.045;
-        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.55; c.exhaust.mufflerDia = 0.10; c.exhaust.mufflerAbsorption = 0.3;
-        c.exhaust.tailLength = 0.08; c.exhaust.tailDia = 0.045; c.exhaust.popRate = 20;
-        c.flywheelInertia = 0.22; c.recipMass = 1.0;
-        c.airCooled = true; c.decelFuelCut = false;
-        c.idleRpm = 850; c.redlineRpm = 5500; c.limiterRpm = 5650;
-        c.burnDuration = 55; c.cyclicVariability = 0.08;
-        c.vehicle.mass = 400; c.vehicle.gears = {3.34, 2.31, 1.72, 1.39, 1.16, 1.0}; c.vehicle.finalDrive = 3.2;
-        c.vehicle.clutchTorque = 220; c.vehicle.quickshifter = false;
-        c.sound.mechGain = 1.8; c.sound.finRinging = 1.0;
-        v.push_back(c);
-    }
-    {   // 90-degree L-twin (Ducati Testastretta-like)
-        EngineConfig c = bikeBase();
-        c.name = "ltwin"; c.description = "1198 cc 90-deg L-twin, single crankpin (0-450), desmo 8v, 2-into-1 (Ducati Testastretta-like)";
-        // Shared crankpin at 315 deg: cyl 1 (-45) fires 0, cyl 2 (+45) fires 450 -> 450-270 intervals
-        setCylinders(c, {-45, 45}, {0, 450}, {0, 1});
-        c.bore = 0.106; c.stroke = 0.0679; c.conrod = 0.124; c.compression = 12.5;
-        c.valves = {2, 0.042, 0.0115, 20, 55, 2, 0.034, 0.0100, 50, 18, 0.62};
-        c.intake.throttleDia = 0.056; c.intake.runnerLength = 0.20; c.intake.runnerDia = 0.050;
-        c.intake.airboxVolume = 0.009; c.intake.snorkelLength = 0.20; c.intake.snorkelDia = 0.060;
-        c.exhaust.headerLength = 0.65; c.exhaust.headerDia = 0.045; c.exhaust.groups = {{0, 1}};
-        c.exhaust.collectorLength = 0.20; c.exhaust.collectorDia = 0.055; c.exhaust.midLength = 0.20; c.exhaust.midDia = 0.055;
-        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.35; c.exhaust.mufflerDia = 0.13; c.exhaust.mufflerAbsorption = 0.4;
-        c.exhaust.tailLength = 0.10; c.exhaust.tailDia = 0.050; c.exhaust.popRate = 12;
-        c.flywheelInertia = 0.050; c.recipMass = 0.55; c.idleRpm = 1300; c.redlineRpm = 10500; c.limiterRpm = 10700;
-        c.burnDuration = 42; c.cyclicVariability = 0.07;
-        c.vehicle.mass = 260; c.vehicle.gears = {2.47, 1.76, 1.35, 1.09, 0.96, 0.88}; c.vehicle.finalDrive = 4.65;
-        c.sound.mechGain = 1.5;   // dry clutch rattle / desmo valvetrain
-        v.push_back(c);
-    }
-    {   // Inline-3 sport bike (Yamaha CP3-like)
-        EngineConfig c = bikeBase();
-        c.name = "i3bike"; c.description = "890 cc inline-3, DOHC 12v, 3-into-1 (Yamaha CP3-like)";
+        c.name = "street765";
+        c.description = "765 cc liquid-cooled 120-deg inline-3, DOHC 12v, 13.25:1, quickshifter (Triumph Street Triple 765 RS)";
         setCylinders(c, {0, 0, 0}, {0, 240, 480});
-        c.bore = 0.078; c.stroke = 0.0621; c.conrod = 0.107; c.compression = 11.5;
-        c.valves = {2, 0.031, 0.0090, 25, 50, 2, 0.025, 0.0085, 45, 15, 0.62};
-        c.intake.throttleDia = 0.041; c.intake.runnerLength = 0.18; c.intake.runnerDia = 0.038;
-        c.intake.airboxVolume = 0.009; c.intake.snorkelLength = 0.20; c.intake.snorkelDia = 0.050;
-        c.exhaust.headerLength = 0.60; c.exhaust.headerDia = 0.038; c.exhaust.groups = {{0, 1, 2}};
-        c.exhaust.collectorLength = 0.25; c.exhaust.collectorDia = 0.050; c.exhaust.midLength = 0.20; c.exhaust.midDia = 0.050;
-        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.40; c.exhaust.mufflerDia = 0.15; c.exhaust.mufflerAbsorption = 0.45;
-        c.exhaust.tailLength = 0.10; c.exhaust.tailDia = 0.045; c.exhaust.popRate = 10;
-        c.flywheelInertia = 0.035; c.recipMass = 0.30; c.idleRpm = 1100; c.redlineRpm = 11000; c.limiterRpm = 11250;
-        c.burnDuration = 40;
-        c.vehicle.gears = {2.667, 2.000, 1.619, 1.381, 1.216, 1.067}; c.vehicle.finalDrive = 4.5;
-        v.push_back(c);
-    }
-    {   // Flat-plane inline-4 superbike (Honda CBR1000RR-like)
-        EngineConfig c = bikeBase();
-        c.name = "i4bike"; c.description = "999 cc flat-plane inline-4 superbike, 13k rpm, 4-2-1 (Honda CBR1000RR-like)";
-        setCylinders(c, {0, 0, 0, 0}, {0, 180, 540, 360});             // firing order 1-2-4-3
-        c.bore = 0.076; c.stroke = 0.0551; c.conrod = 0.1055; c.compression = 13.0;
-        c.valves = {2, 0.0305, 0.0095, 25, 50, 2, 0.0245, 0.0085, 45, 15, 0.62};
-        c.intake.throttleDia = 0.048; c.intake.runnerLength = 0.14; c.intake.runnerDia = 0.040;
-        c.intake.airboxVolume = 0.010; c.intake.snorkelLength = 0.30; c.intake.snorkelDia = 0.070;
-        c.exhaust.headerLength = 0.55; c.exhaust.headerDia = 0.035; c.exhaust.groups = {{0, 3}, {1, 2}};
-        c.exhaust.collectorLength = 0.35; c.exhaust.collectorDia = 0.042; c.exhaust.midLength = 0.30; c.exhaust.midDia = 0.052;
-        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.35; c.exhaust.mufflerDia = 0.11; c.exhaust.mufflerAbsorption = 0.45;
-        c.exhaust.tailLength = 0.05; c.exhaust.tailDia = 0.050;
-        c.flywheelInertia = 0.028; c.recipMass = 0.26; c.idleRpm = 1300; c.redlineRpm = 13000; c.limiterRpm = 13300;
-        c.burnDuration = 38;
-        c.vehicle.gears = {2.286, 1.778, 1.500, 1.333, 1.214, 1.138}; c.vehicle.finalDrive = 4.51;
-        v.push_back(c);
-    }
-    {   // Cross-plane inline-4 (Yamaha R1-like)
-        EngineConfig c = bikeBase();
-        c.name = "i4cp"; c.description = "998 cc cross-plane inline-4, 270-180-90-180 firing (Yamaha R1-like)";
-        setCylinders(c, {0, 0, 0, 0}, {0, 450, 270, 540});             // firing order 1-3-2-4
-        c.bore = 0.079; c.stroke = 0.0509; c.conrod = 0.100; c.compression = 13.0;
-        c.valves = {2, 0.033, 0.0095, 25, 50, 2, 0.0265, 0.0085, 45, 15, 0.62};
-        c.intake.throttleDia = 0.045; c.intake.runnerLength = 0.14; c.intake.runnerDia = 0.040;
-        c.intake.airboxVolume = 0.010; c.intake.snorkelLength = 0.30; c.intake.snorkelDia = 0.070;
-        c.exhaust.headerLength = 0.55; c.exhaust.headerDia = 0.036; c.exhaust.groups = {{0, 3}, {1, 2}};
-        c.exhaust.collectorLength = 0.35; c.exhaust.collectorDia = 0.044; c.exhaust.midLength = 0.30; c.exhaust.midDia = 0.052;
-        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.35; c.exhaust.mufflerDia = 0.11; c.exhaust.mufflerAbsorption = 0.45;
-        c.exhaust.tailLength = 0.05; c.exhaust.tailDia = 0.050;
-        c.flywheelInertia = 0.032; c.recipMass = 0.27; c.idleRpm = 1300; c.redlineRpm = 13500; c.limiterRpm = 14000;
-        c.burnDuration = 38;
-        c.vehicle.gears = {2.533, 2.063, 1.762, 1.522, 1.364, 1.269}; c.vehicle.finalDrive = 4.1;
-        v.push_back(c);
-    }
-    {   // 90-degree V4 superbike, twin-pulse (Ducati Desmosedici Stradale-like)
-        EngineConfig c = bikeBase();
-        c.name = "v4bike"; c.description = "1103 cc 90-deg V4, 70-deg offset pins, twin-pulse 0-90-290-380 firing (Ducati Panigale V4-like)";
-        setCylinders(c, {-45, 45, -45, 45}, {0, 90, 290, 380}, {0, 1, 0, 1});
-        c.bore = 0.081; c.stroke = 0.0535; c.conrod = 0.100; c.compression = 14.0;
-        c.valves = {2, 0.034, 0.0110, 30, 55, 2, 0.0275, 0.0100, 50, 20, 0.62};
-        c.intake.throttleDia = 0.052; c.intake.runnerLength = 0.15; c.intake.runnerDia = 0.046;
-        c.intake.airboxVolume = 0.010; c.intake.snorkelLength = 0.30; c.intake.snorkelDia = 0.070;
-        c.exhaust.headerLength = 0.50; c.exhaust.headerDia = 0.038; c.exhaust.groups = {{0, 2}, {1, 3}};
-        c.exhaust.collectorLength = 0.25; c.exhaust.collectorDia = 0.048; c.exhaust.midLength = 0.20; c.exhaust.midDia = 0.055;
-        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.30; c.exhaust.mufflerDia = 0.12; c.exhaust.mufflerAbsorption = 0.4;
-        c.exhaust.tailLength = 0.05; c.exhaust.tailDia = 0.055; c.exhaust.popRate = 12;
-        c.exhaust.rasp = 1.30; c.exhaust.crackle = 0.50;
-        c.flywheelInertia = 0.030; c.recipMass = 0.28; c.idleRpm = 1300; c.redlineRpm = 14000; c.limiterRpm = 14500;
-        c.burnDuration = 38;
-        c.vehicle.gears = {2.40, 2.00, 1.737, 1.524, 1.381, 1.273}; c.vehicle.finalDrive = 4.2;
+        c.bore = 0.0780; c.stroke = 0.0534; c.conrod = 0.098; c.compression = 13.25;
+        c.valves = {2, 0.0330, 0.0108, 22, 56, 2, 0.0275, 0.0100, 52, 16, 0.70};
+        c.intake.throttleDia = 0.046; c.intake.runnerLength = 0.145; c.intake.runnerDia = 0.045;
+        c.intake.airboxVolume = 0.0110; c.intake.snorkelLength = 0.14; c.intake.snorkelDia = 0.072;
+        c.exhaust.headerLength = 0.52; c.exhaust.headerDia = 0.040; c.exhaust.groups = {{0, 1, 2}};
+        c.exhaust.collectorLength = 0.18; c.exhaust.collectorDia = 0.054; c.exhaust.midLength = 0.16; c.exhaust.midDia = 0.056;
+        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.34; c.exhaust.mufflerDia = 0.118; c.exhaust.mufflerAbsorption = 0.36;
+        c.exhaust.tailLength = 0.07; c.exhaust.tailDia = 0.050; c.exhaust.popRate = 14;
+        c.exhaust.rasp = 1.22; c.exhaust.crackle = 0.42; c.exhaust.valveTurbulence = 1.05;
+        c.flywheelInertia = 0.026; c.recipMass = 0.25; c.frictionScale = 0.72; // DLC finger followers & Nikasil low-friction Moto2 build
+        c.airCooled = false; c.decelFuelCut = true; c.limiterSparkCut = true;
+        c.idleRpm = 1300; c.redlineRpm = 12400; c.limiterRpm = 12650;
+        c.burnDuration = 35; c.cyclicVariability = 0.045;
+        c.vehicle.mass = 263; c.vehicle.wheelRadius = 0.306; c.vehicle.cdA = 0.46;
+        c.vehicle.gears = {2.313, 1.857, 1.565, 1.286, 1.107, 0.967}; c.vehicle.finalDrive = 5.933; // 1.854 pri * 3.200 fin
+        c.vehicle.clutchTorque = 180; c.vehicle.quickshifter = true;
+        c.sound.mechGain = 1.15; c.sound.primaryTeeth = 41; // signature Triumph 76/41 primary gear whistle
         v.push_back(c);
     }
     for (auto& c : v) finalizeConfig(c);
@@ -603,15 +496,19 @@ const std::vector<EngineConfig>& presets() {
 
 bool getPreset(const std::string& name, EngineConfig& out) {
     for (auto& c : presets()) if (c.name == name) { out = c; return true; }
-    // a few friendly aliases
+    // friendly aliases
     static const std::pair<const char*, const char*> alias[] = {
-        {"inline3", "i3"}, {"inline4", "i4"}, {"crossplane", "v8"},
-        {"flatplane", "v8flat"}, {"thumper", "thumper500"}, {"single", "thumper500"}, {"harley", "vtwin45"},
-        {"ducati", "ltwin"}, {"boxer", "boxer4"}, {"triple", "i3bike"}, {"superbike", "i4bike"}, {"r1", "i4cp"},
-        {"panigale", "v4bike"}, {"turbo", "i4turbo"}, {"evo", "i4turbo"}, {"hellcat", "v8sc"}, {"supercharged", "v8sc"},
+        {"inline3", "i3"}, {"inline4", "i4"}, {"crossplane", "v8"}, {"flatplane", "v8flat"},
+        {"boxer", "boxer4"}, {"turbo", "i4turbo"}, {"evo", "i4turbo"}, {"hellcat", "v8sc"}, {"supercharged", "v8sc"},
         {"quattro", "i5turbo"}, {"i5", "i5turbo"}, {"porsche", "flat6"}, {"911", "flat6"},
-        {"2jz", "i6turbo"}, {"supra", "i6turbo"}, {"i6", "i6turbo"}, {"2stroke", "2t250"}, {"dirtbike", "2t250"},
+        {"2jz", "i6turbo"}, {"supra", "i6turbo"}, {"i6", "i6turbo"},
         {"rx7", "rotary"}, {"13b", "rotary"}, {"wankel", "rotary"},
+        // motorcycles
+        {"re350", "classic350"}, {"classic", "classic350"}, {"thumper", "classic350"}, {"350", "classic350"},
+        {"scrambler400", "speed400"}, {"triumph400", "speed400"}, {"tr400", "speed400"}, {"400", "speed400"},
+        {"ktm390", "duke390"}, {"390duke", "duke390"}, {"lc4c", "duke390"}, {"390", "duke390"},
+        {"re650", "gt650"}, {"interceptor650", "gt650"}, {"int650", "gt650"}, {"continental650", "gt650"}, {"650", "gt650"},
+        {"triple765", "street765"}, {"765rs", "street765"}, {"str765", "street765"}, {"triple", "street765"}, {"765", "street765"},
     };
     for (auto& a : alias) if (name == a.first) return getPreset(a.second, out);
     return false;
