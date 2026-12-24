@@ -14,6 +14,7 @@ set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
 
 add_executable(soundsim
         src/main.cpp
+        src/cli/theme.cpp
         src/core/config.cpp
         src/core/presets.cpp
         src/sim/network.cpp

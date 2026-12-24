@@ -1,4 +1,5 @@
 #include "analysis.hpp"
+#include "cli/theme.hpp"
 #include "core/constants.hpp"
 #include <algorithm>
 #include <cmath>
@@ -198,48 +199,70 @@ AcousticReport analyzeSignal(const std::vector<float>& interleaved, int sampleRa
 }
 
 std::string formatReport(const AcousticReport& r, int numCylinders, bool isPa) {
+    namespace th = ss::theme;
     std::ostringstream o;
     o << std::fixed << std::setprecision(1);
-    o << "Acoustic Report (" << r.durationSec << " s, " << r.sampleRate << " Hz, " << r.channels << " ch)\n";
+    std::ostringstream hdr;
+    hdr << "Acoustic Report · " << std::fixed << std::setprecision(1) << r.durationSec
+        << " s · " << r.sampleRate << " Hz · " << r.channels << " ch";
+    o << th::section(hdr.str(), 76) << "\n";
     if (isPa) {
-        o << "  SPL (re 20 uPa) : RMS " << r.rmsSplDb << " dB, Peak " << r.peakSplDb << " dB"
-          << "  (RMS " << std::setprecision(2) << r.rmsPa << " Pa, Peak " << r.peakPa << " Pa)\n";
+        o << "  " << th::dim() << "SPL (re 20 uPa) :" << th::reset()
+          << " RMS " << th::bold() << th::bright() << r.rmsSplDb << " dB" << th::reset()
+          << "  Peak " << th::accent() << r.peakSplDb << " dB" << th::reset()
+          << "  " << th::splMeter(r.rmsSplDb, 16)
+          << th::dim() << "  (" << std::setprecision(2) << r.rmsPa << " / " << r.peakPa << " Pa)" << th::reset() << "\n";
     } else {
-        o << "  Level (dBFS)    : RMS " << std::setprecision(1) << 20.0 * std::log10(std::max(r.rmsPa, 1e-9))
-          << " dBFS, Peak " << 20.0 * std::log10(std::max(r.peakPa, 1e-9)) << " dBFS\n";
+        double rmsFs = 20.0 * std::log10(std::max(r.rmsPa, 1e-9));
+        double pkFs = 20.0 * std::log10(std::max(r.peakPa, 1e-9));
+        o << "  " << th::dim() << "Level (dBFS)    :" << th::reset()
+          << " RMS " << th::bold() << std::setprecision(1) << rmsFs << " dBFS" << th::reset()
+          << "  Peak " << th::accent() << pkFs << " dBFS" << th::reset() << "\n";
     }
     o << std::setprecision(1);
-    o << "  Crest factor    : " << r.crestDb << " dB   DC offset: " << std::setprecision(4) << r.dcOffset
-      << "   Stereo corr: " << std::setprecision(2) << r.stereoCorr << "\n";
+    o << "  " << th::dim() << "Dynamics        :" << th::reset()
+      << " Crest " << th::cyan() << r.crestDb << " dB" << th::reset()
+      << "   DC " << std::setprecision(4) << r.dcOffset
+      << "   Stereo corr " << th::cyan() << std::setprecision(2) << r.stereoCorr << th::reset() << "\n";
     o << std::setprecision(1);
-    o << "  Dominant freq   : " << r.dominantHz << " Hz   Spectral centroid: " << r.spectralCentroidHz << " Hz";
-    if (r.nanCount || r.clipCount) o << "   [WARNINGS: nan=" << r.nanCount << " clip=" << r.clipCount << "]";
-    o << "\n  Frequency bands (relative to total energy):\n";
-    for (auto& b : r.bands) {
-        int bars = (int)std::clamp(std::lround((b.relDb + 45.0) * 0.6), 0L, 28L);
-        o << "    " << std::left << std::setw(14) << b.label << std::right << std::setw(6) << b.relDb << " dB  ";
-        for (int i = 0; i < bars; ++i) o << '#';
-        o << "\n";
+    o << "  " << th::dim() << "Spectral        :" << th::reset()
+      << " Dominant " << th::bold() << th::accent() << r.dominantHz << " Hz" << th::reset()
+      << "   Centroid " << th::cyan() << r.spectralCentroidHz << " Hz" << th::reset();
+    if (r.nanCount || r.clipCount) {
+        o << "   " << th::badgeWarn("nan=" + std::to_string(r.nanCount) + " clip=" + std::to_string(r.clipCount));
+    }
+    o << "\n\n  " << th::bold() << "Frequency Bands" << th::reset() << th::dim() << " (rel. total energy)" << th::reset() << "\n";
+    const char* bandColors[] = {th::accent(), th::accent(), th::yellow(), th::green(), th::cyan(), th::cyan(), th::magenta()};
+    for (size_t bi = 0; bi < r.bands.size(); ++bi) {
+        const auto& b = r.bands[bi];
+        double frac = clampd((b.relDb + 45.0) / 45.0, 0.0, 1.0);
+        o << "    " << th::dim() << std::left << std::setw(14) << b.label << th::reset()
+          << std::right << std::setw(6) << b.relDb << " dB  "
+          << th::bar(frac, 26, bandColors[bi % 7]) << "\n";
     }
     if (!r.topPeaks.empty()) {
-        o << "  Top spectral peaks: ";
+        o << "\n  " << th::dim() << "Top peaks :" << th::reset() << " ";
         for (size_t i = 0; i < r.topPeaks.size(); ++i) {
-            if (i) o << ", ";
-            o << std::setprecision(1) << r.topPeaks[i].first << " Hz (" << std::setprecision(1) << r.topPeaks[i].second << " dB)";
+            if (i) o << th::dim() << " · " << th::reset();
+            o << (i == 0 ? th::accent() : th::bright()) << std::setprecision(1) << r.topPeaks[i].first
+              << " Hz" << th::reset() << th::dim() << " (" << r.topPeaks[i].second << " dB)" << th::reset();
         }
         o << "\n";
     }
     if (!r.orders.empty()) {
         double firingOrd = numCylinders > 0 ? numCylinders / 2.0 : 0.0;
-        o << "  Engine order spectrum (rel. strongest order):\n";
+        o << "\n  " << th::bold() << "Engine Order Spectrum" << th::reset()
+          << th::dim() << " (rel. strongest order)" << th::reset() << "\n";
         for (auto& op : r.orders) {
             if (op.ampDb < -35.0) continue;
-            int bars = (int)std::clamp(std::lround((op.ampDb + 35.0) * 0.8), 0L, 28L);
-            o << "    ord " << std::setw(4) << std::setprecision(1) << op.order
-              << " (" << std::setw(6) << std::setprecision(1) << op.freqHz << " Hz) "
-              << std::setw(6) << op.ampDb << " dB  ";
-            for (int i = 0; i < bars; ++i) o << '=';
-            if (firingOrd > 0 && std::fabs(op.order - firingOrd) < 0.01) o << "  <-- firing order";
+            bool isFire = firingOrd > 0 && std::fabs(op.order - firingOrd) < 0.01;
+            double frac = clampd((op.ampDb + 35.0) / 35.0, 0.0, 1.0);
+            o << "    " << (isFire ? th::bold() : "") << (isFire ? th::accent() : th::cyan())
+              << "ord " << std::setw(4) << std::setprecision(1) << op.order << th::reset()
+              << th::dim() << " (" << std::setw(6) << std::setprecision(1) << op.freqHz << " Hz) " << th::reset()
+              << std::setw(6) << op.ampDb << " dB  "
+              << th::bar(frac, 26, isFire ? th::accent() : (op.ampDb > -3.0 ? th::yellow() : th::cyan()));
+            if (isFire) o << "  " << th::bold() << th::accent() << "◀ firing order" << th::reset();
             o << "\n";
         }
     }

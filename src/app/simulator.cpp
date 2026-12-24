@@ -1,4 +1,5 @@
 #include "simulator.hpp"
+#include "cli/theme.hpp"
 #include "core/dsp.hpp"
 #include "core/constants.hpp"
 #include <chrono>
@@ -58,7 +59,7 @@ RenderResult renderScenario(const EngineConfig& cfgIn, const Scenario& sc, const
     const long long recSamples = (long long)std::llround(sc.duration * simRate);
     const long long totalSamples = prerollSamples + recSamples;
     const long long csvEvery = std::max(1LL, (long long)opt.outSampleRate / 50); // 50 Hz
-    const long long progEvery = std::max(1LL, totalSamples / 20);
+    const long long progEvery = std::max(1LL, totalSamples / 40);
 
     res.audio.reserve((size_t)(sc.duration * opt.outSampleRate) * 2 + 16);
 
@@ -115,12 +116,23 @@ RenderResult renderScenario(const EngineConfig& cfgIn, const Scenario& sc, const
             }
         }
         if (opt.progress && i > 0 && (i % progEvery) == 0) {
-            int pct = (int)(100.0 * (double)i / (double)totalSamples);
-            std::cerr << "\r  simulating... " << std::setw(3) << pct << "%  ("
-                      << std::fixed << std::setprecision(0) << eng.rpm() << " rpm)   " << std::flush;
+            double frac = (double)i / (double)totalSamples;
+            int pct = (int)std::lround(100.0 * frac);
+            double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+            double simSec = (double)i / simRate;
+            double rtNow = elapsed > 1e-3 ? simSec / elapsed : 0.0;
+            std::cerr << "\r  " << theme::bar(frac, 24, theme::errAccent(), true)
+                      << " " << theme::errBold() << std::setw(3) << pct << "%" << theme::errReset()
+                      << theme::errDim() << " · " << theme::errReset()
+                      << theme::errCyan() << std::setw(5) << std::fixed << std::setprecision(0) << eng.rpm() << " rpm" << theme::errReset()
+                      << theme::errDim() << " · " << std::setprecision(1) << rtNow << "x rt   " << theme::errReset() << std::flush;
         }
     }
-    if (opt.progress) std::cerr << "\r  simulating... 100%                \n";
+    if (opt.progress) {
+        std::cerr << "\r  " << theme::bar(1.0, 24, theme::errGreen(), true)
+                  << " " << theme::errBold() << theme::errGreen() << "100%" << theme::errReset()
+                  << "                              \n";
+    }
 
     auto t1 = std::chrono::steady_clock::now();
     res.wallSec = std::chrono::duration<double>(t1 - t0).count();
