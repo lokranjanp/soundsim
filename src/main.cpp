@@ -69,7 +69,7 @@ uint64_t parseU64Arg(const std::string& flag, const std::string& val) {
 }
 
 void printUsage() {
-    std::cout << th::banner("soundsim", "1-D waveguide internal combustion engine & acoustic simulator") << "\n";
+    std::cout << th::banner("soundsim", "Car and motorcycle engine sound simulator") << "\n";
 
     auto cmdRow = [](const char* cmd, const char* desc) {
         std::cout << "  " << th::bold() << th::cyan() << std::left << std::setw(34) << cmd << th::reset()
@@ -81,24 +81,24 @@ void printUsage() {
     };
 
     std::cout << th::section("Commands", 78) << "\n";
-    cmdRow("play [preset] [options]",      "Interactive live cockpit (21 engines, easy pedals, auto-drive, rec)");
-    cmdRow("presets",                      "List all 21 built-in car & motorcycle engine presets");
-    cmdRow("tunes",                        "List one-word tuning bundles (--tune stock|sport|straight|...)");
+    cmdRow("play [preset] [options]",      "Drive or record live on macOS (A loops the demo)");
+    cmdRow("presets",                      "List the built-in car and motorcycle engines");
+    cmdRow("tunes",                        "List tuning options for each engine");
     cmdRow("info <preset> [cfg opts]",     "Inspect geometry, firing timeline & exhaust layout");
     cmdRow("render <preset> [options]",    "Simulate & render stereo 24-bit WAV (+ --analyze / --play)");
     cmdRow("dyno <preset> [options]",      "Run headless dyno sweep with terminal Torque/HP plot");
     cmdRow("compare <A> <B> [options]",    "Side-by-side dyno, idle & acoustic comparison (supports A+tune)");
     cmdRow("dump <preset> [-o file.cfg]",  "Export preset (+ --tune / --set) to a reusable .cfg file");
-    cmdRow("params",                       "List all granular --set parameters grouped by subsystem");
+    cmdRow("params",                       "List the settings you can change with --set");
     cmdRow("mics / scenarios",             "List stereo microphone positions or built-in driving scenarios");
-    cmdRow("identify <audio> --car|--bike","Break down audio (FFT/cepstrum/signatures) & probabilistically guess engine");
+    cmdRow("identify <audio> --car|--bike","Find the closest built-in engines to a recording");
     cmdRow("analyze <file> [options]",     "Analyze spectrum, bands, and engine orders of an audio file");
     cmdRow("selftest",                     "Verify physics, idle stability & acoustics across all presets");
 
-    std::cout << "\n" << th::section("Easy Presets & Granular Control", 78) << "\n";
-    optRow("-t, --tune <profile>",     "One-word build preset: stock, sport, straight, track, crackle, quiet, turbo, supercharged");
+    std::cout << "\n" << th::section("Engine Options", 78) << "\n";
+    optRow("-t, --tune <profile>",     "stock, sport, straight, track, crackle, quiet, turbo, supercharged");
     optRow("-c, --config <file>",      "Load key=value engine config file (supports `base = <preset>`)");
-    optRow("--set <key=value>",        "Granular parameter override on top of any preset/tune (repeatable)");
+    optRow("--set <key=value>",        "Change one setting after applying the tune (repeatable)");
     optRow("--color / --no-color",     "Force ANSI colors on or off (auto-detects TTY)");
 
     std::cout << "\n" << th::section("Render Options", 78) << "\n";
@@ -123,9 +123,9 @@ void printUsage() {
     optRow("--no-chart",               "Hide terminal Torque/HP curve chart");
 
     std::cout << "\n" << th::section("Examples", 78) << "\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim play                                   " << th::dim() << "# instant live cockpit (21 engines)" << th::reset() << "\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim play                                   " << th::dim() << "# start with the V8 on macOS" << th::reset() << "\n";
     std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim play street765 -t sport                " << th::dim() << "# Triumph Street Triple 765 RS live" << th::reset() << "\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render v8 -t crackle -s rev --play     " << th::dim() << "# one-word tune bundle" << th::reset() << "\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render i4 -s rev -o rev.wav            " << th::dim() << "# save a few throttle blips" << th::reset() << "\n";
     std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render classic350 -s overrun -m engine --play\n";
     std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render gt650 -t straight -s rev --analyze --play\n";
     std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim compare speed400 duke390               " << th::dim() << "# compare 400cc singles side-by-side" << th::reset() << "\n";
@@ -225,11 +225,14 @@ int cmdPresets() {
     printGroup("Automobiles", "car");
     printGroup("Motorcycles", "bike");
 
-    std::cout << th::dim() << "  Aliases: " << th::reset()
-              << "inline3→i3 · inline4→i4 · boxer→boxer4 · crossplane→v8 · flatplane→v8flat · turbo/evo→i4turbo\n"
-              << "           quattro/i5→i5turbo · porsche/911→flat6 · 2jz/supra/i6→i6turbo · hellcat/supercharged→v8sc · rx7/13b/wankel→rotary\n"
-              << "           re350/classic/thumper/350→classic350 · scrambler400/triumph400/400→speed400 · ktm390/390duke/390→duke390\n"
-              << "           re650/interceptor650/650→gt650 · triple765/765rs/triple/765→street765\n";
+    std::cout << th::section("Aliases", 78) << "\n";
+    for (const auto& c : presets()) {
+        const auto& aliases = presetAliases(c.name);
+        if (aliases.empty()) continue;
+        std::cout << "  " << std::left << std::setw(13) << c.name << th::dim();
+        for (const auto& alias : aliases) std::cout << " " << alias;
+        std::cout << th::reset() << "\n";
+    }
     return 0;
 }
 
@@ -849,8 +852,8 @@ int cmdSelftest() {
               << "  " << std::left << std::setw(12) << "PRESET" << std::setw(16) << "LAYOUT"
               << std::setw(6) << "NET" << std::setw(9) << "PEAK NM" << std::setw(8) << "PEAK HP"
               << std::setw(12) << "IDLE(TGT)" << std::setw(9) << "HOLDSPL" << std::setw(9) << "EXH/INT"
-              << std::setw(11) << "FIREORD" << "STATUS" << th::reset() << "\n";
-    std::cout << "  " << th::hrule(100) << "\n";
+              << std::setw(13) << "FIRE Hz(dB)" << "STATUS" << th::reset() << "\n";
+    std::cout << "  " << th::hrule(102) << "\n";
 
     int failures = 0;
     for (auto& c : presets()) {
@@ -873,11 +876,13 @@ int cmdSelftest() {
         RenderOptions ro;
         ro.micName = "exhaust"; ro.outSampleRate = 48000; ro.oversample = 2; ro.progress = false;
         RenderResult ri = renderScenario(c, scIdle, ro);
-        bool idleOk = ri.error.empty() && ri.minRpm > 250.0 && std::fabs(ri.avgRpm - c.idleRpm) <= 0.25 * c.idleRpm;
+        const double idleTolerance = c.isBike() ? 0.25 : 0.05;
+        bool idleOk = ri.error.empty() && ri.minRpm > 250.0
+                   && std::fabs(ri.avgRpm - c.idleRpm) <= idleTolerance * c.idleRpm;
 
         Scenario sc;
         sc.name = "ordercheck"; sc.duration = 2.0; sc.preroll = 0.8; sc.mode = LoadMode::Dyno;
-        double holdRpm = std::max(1800.0, c.redlineRpm * 0.45);
+        double holdRpm = c.isBike() ? std::max(1800.0, c.redlineRpm * 0.45) : 3000.0;
         sc.prerollDynoRpm = holdRpm;
         sc.tracks["rpm"] = {{0, holdRpm, false}};
         sc.tracks["thr"] = {{0, 0.5, false}};
@@ -886,17 +891,22 @@ int cmdSelftest() {
         double paScale = rr.paToNormalized > 0 ? 1.0 / rr.paToNormalized : 1.0;
         AcousticReport rep = analyzeSignal(rr.audio, rr.sampleRate, 2, paScale, holdRpm);
 
-        double firingOrd = c.firingOrder();
-        double fireDb = -120, topOrd = 0, topOrdDb = -120;
-        for (auto& op : rep.orders) {
+        const double firingOrd = c.firingOrder();
+        double fireDb = -120;
+        for (const auto& op : rep.orders) {
             if (std::fabs(op.order - firingOrd) < 0.01) fireDb = op.ampDb;
-            if (op.ampDb > topOrdDb) { topOrdDb = op.ampDb; topOrd = op.order; }
         }
-        bool ok = netOk && idleOk && boostOk && rr.error.empty() && rep.nanCount == 0 && maxNm > 5.0 && rr.rmsPa > 0.05 && std::isfinite(rr.rmsPa);
+        // Check a measured peak, since the order labels are calculated from the requested RPM.
+        // At 48 kHz the nearest bin in the 16384-point spectrum is within 1.5 Hz.
+        const double firingHz = holdRpm * firingOrd / 60.0;
+        bool firingOk = c.isBike() || std::any_of(rep.topPeaks.begin(), rep.topPeaks.end(),
+            [firingHz](const auto& peak) { return std::fabs(peak.first - firingHz) <= 1.5; });
+        bool ok = netOk && idleOk && firingOk && boostOk && rr.error.empty() && rep.nanCount == 0
+               && maxNm > 5.0 && rr.rmsPa > 0.05 && std::isfinite(rr.rmsPa);
         if (!ok) failures++;
 
         std::ostringstream fireInfo, shareInfo, idleInfo;
-        fireInfo << std::fixed << std::setprecision(1) << topOrd << "(" << fireDb << ")";
+        fireInfo << std::fixed << std::setprecision(1) << firingHz << "(" << fireDb << ")";
         shareInfo << std::fixed << std::setprecision(0) << rr.exhaustShareDb << "/" << rr.intakeShareDb;
         idleInfo << std::fixed << std::setprecision(0) << ri.avgRpm << "(" << c.idleRpm << ")";
 
@@ -909,9 +919,10 @@ int cmdSelftest() {
                   << (idleOk ? "" : th::red()) << std::setw(12) << idleInfo.str() << th::reset()
                   << std::setw(9) << toDb(rr.rmsPa)
                   << th::dim() << std::setw(9) << shareInfo.str() << th::reset()
-                  << std::setw(11) << fireInfo.str()
+                  << std::setw(13) << fireInfo.str()
                   << (ok ? th::badgeOk("PASS") : th::badgeErr("FAIL")) << "\n";
         if (!netOk) std::cout << "    " << th::red() << "network error: " << check.networkError() << th::reset() << "\n";
+        if (!firingOk) std::cout << "    " << th::red() << "missing firing peak near " << firingHz << " Hz at " << holdRpm << " rpm" << th::reset() << "\n";
         if (!idleOk) std::cout << "    " << th::red() << "idle error   : min=" << ri.minRpm << " avg=" << ri.avgRpm << " max=" << ri.maxRpm << " target=" << c.idleRpm << th::reset() << "\n";
         if (!rr.error.empty()) std::cout << "    " << th::red() << "render error : " << rr.error << th::reset() << "\n";
     }

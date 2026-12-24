@@ -125,7 +125,7 @@ double dualProm(const FrameData& fr, double dfLo, double dfHi, double dfEnv, dou
 struct EngineTemplate {
     const EngineConfig* cfg = nullptr;
     double firingOrder = 1.0;
-    double bankOrder = 1.0;          // single-bank firing order for dual exhausts (e.g. 2.0 on flat-V8, 2.5 on V10, 3.0 on V12)
+    double bankOrder = 1.0;          // firings per crank revolution on one bank of a dual exhaust
     static constexpr int kNumHalfOrders = 48; // half-orders 0.5, 1.0, ..., 24.0
     double orderW[kNumHalfOrders]{};
     double unevenness = 0.0;
@@ -143,27 +143,14 @@ EngineTemplate buildTemplate(const EngineConfig& c) {
     t.firingOrder = c.firingOrder();
     t.bankOrder = t.firingOrder;
 
-    double meanHdr = c.exhaust.headerLength;
-    bool anyCustom = false;
-    {
-        double sumL = 0.0;
-        for (const auto& cy : c.cylinders) {
-            double L = cy.headerLength > 0 ? cy.headerLength : c.exhaust.headerLength;
-            sumL += L;
-            if (cy.headerLength > 0) anyCustom = true;
-        }
-        meanHdr = sumL / std::max(1, c.numCylinders());
-        if (anyCustom) {
-            double maxDiff = 0.0;
-            for (const auto& cy : c.cylinders) {
-                double L = cy.headerLength > 0 ? cy.headerLength : c.exhaust.headerLength;
-                maxDiff = std::max(maxDiff, std::fabs(L - meanHdr));
-            }
-            t.hasUel = maxDiff > 0.06;
-        }
+    const int n = c.numCylinders();
+    double meanHdr = 0.0;
+    for (int i = 0; i < n; ++i) meanHdr += c.headerLength(i);
+    meanHdr /= std::max(1, n);
+    for (int i = 0; i < n; ++i) {
+        if (std::fabs(c.headerLength(i) - meanHdr) > 0.06) t.hasUel = true;
     }
 
-    const int n = c.numCylinders();
     const double cExh = soundSpeed(c.exhaust.headerTemp, kGammaExh);
     const double fSpeeds[3] = {
         c.idleRpm / 60.0,
@@ -171,7 +158,7 @@ EngineTemplate buildTemplate(const EngineConfig& c) {
         (c.idleRpm + 0.80 * (c.redlineRpm - c.idleRpm)) / 60.0
     };
 
-    // Preceding firing interval per cylinder (uneven firing like 90-deg V4 creates asymmetric backpressure pulses)
+    // Uneven firing intervals create asymmetric backpressure pulses.
     std::vector<double> cylAmp((size_t)n, 1.0);
     {
         const double cyc = c.cycleDegrees();
@@ -183,7 +170,7 @@ EngineTemplate buildTemplate(const EngineConfig& c) {
             double prev = (k > 0) ? ord[(size_t)(k - 1)].first : (ord.back().first - cyc);
             double dt = ord[(size_t)k].first - prev;
             int ci = ord[(size_t)k].second;
-            double L = c.cylinders[ci].headerLength > 0 ? c.cylinders[ci].headerLength : c.exhaust.headerLength;
+            double L = c.headerLength(ci);
             double lenAtten = std::pow(meanHdr / std::max(0.15, L), 0.35);
             double bpMod = 1.0 + 0.22 * clampd((dt - meanInt) / std::max(30.0, meanInt), -0.8, 0.8);
             cylAmp[(size_t)ci] = lenAtten * bpMod;
@@ -214,7 +201,7 @@ EngineTemplate buildTemplate(const EngineConfig& c) {
         for (int sp = 0; sp < 3; ++sp) {
             std::complex<double> sumTot(0.0, 0.0);
             for (int i = 0; i < n; ++i) {
-                double L = c.cylinders[i].headerLength > 0 ? c.cylinders[i].headerLength : c.exhaust.headerLength;
+                double L = c.headerLength(i);
                 double dDelay = (L - meanHdr) / cExh;
                 double phase = 2.0 * kPi * (ord * c.cylinders[i].fireAngle / 360.0 + ord * fSpeeds[sp] * dDelay);
                 sumTot += cylAmp[(size_t)i] * std::complex<double>(std::cos(phase), -std::sin(phase));
@@ -285,7 +272,7 @@ EngineTemplate buildTemplate(const EngineConfig& c) {
     } else {
         // Even-fire high-order engines keep power above fFire; muffled uneven/cross-plane engines
         // dump major power into low sub-harmonics, pulling the spectral centroid downward.
-        // For 2-chamber mufflers, tailpipe gas velocity (jet ~ v^2.2) strongly controls HF energy (i3/v8 vs single-exit v6!).
+        // For 2-chamber mufflers, tailpipe gas velocity (jet ~ v^2.2) strongly controls HF energy.
         double unevenCent = (c.exhaust.mufflerChambers >= 2)
                                 ? clampd(1.10 - 0.65 * t.unevenness, 0.55, 1.12)
                                 : clampd(1.06 - 0.22 * t.unevenness, 0.85, 1.08);
@@ -302,7 +289,7 @@ EngineTemplate buildTemplate(const EngineConfig& c) {
         baseCent = 700.0 * std::pow(maxFireHz / 200.0, 0.76) * muffC * blowdown * boostB * rotB * jetFac * unevenCent;
     }
     t.expectedCentroidHz = clampd(baseCent, 180.0, 4200.0);
-    // 85% rolloff: ~1.82x centroid on open/1-ch/high-velocity cars, <1.0x only on heavily muffled low-velocity engines (i3, v8, classic350)
+    // 85% rolloff: ~1.82x centroid on open/1-ch/high-velocity cars, <1.0x only on heavily muffled low-velocity engines
     double rollRatio = c.isBike()
                            ? (c.stroke > c.bore ? 0.50 : (c.numCylinders() >= 3 ? 1.95 : (c.exhaust.mufflerChambers >= 2 ? 1.18 : 0.80)))
                            : ((c.exhaust.mufflerChambers >= 2 && (t.expectedCentroidHz < 420.0 || c.numCylinders() >= 8)) ? 0.80 : 1.82);
@@ -1168,6 +1155,15 @@ IdentifyResult identifyEngine(const std::vector<float>& interleaved, int sampleR
         cm.impliedAvgRpm = std::accumulate(rpmPath.begin(), rpmPath.end(), 0.0) / (double)T;
         cm.impliedMaxRpm = percentile(rpmPath, 0.97);
 
+        // Unequal pipes can make the pitch tracker follow the whole four-stroke
+        // cycle on a rev. Check for a strong firing peak at the corresponding RPM.
+        if (tmpl.hasUel && prof.hasRevOrSweep) {
+            const double cycleRpm = prof.pitchHiHz * 60.0 * (cfg.cycleDegrees() / 360.0);
+            const double firingHz = cycleRpm * tmpl.firingOrder / 60.0;
+            if (cycleRpm <= cfg.limiterRpm * 1.045 && std::fabs(prof.dominantHz - firingHz) < 0.05 * firingHz)
+                cm.impliedMaxRpm = std::max(cm.impliedMaxRpm, cycleRpm);
+        }
+
         // ---- Evaluate 5 clean, orthogonal sub-scores along R_k(t) ----
         double measOrd[EngineTemplate::kNumHalfOrders]{};
         double explainedSum = 0.0;
@@ -1200,8 +1196,7 @@ IdentifyResult identifyEngine(const std::vector<float>& interleaved, int sampleR
             double logErr = std::min({errFire, errBank, errSub});
             f0ConsistencySum += std::exp(-0.5 * std::pow(logErr / 0.22, 2.0));
 
-            // Fraction of strong narrowband peaks explained by this candidate's orders
-            // Evaluated consistently on promHi up to min(2200 Hz, 3.2 * fFire) so V8flat/V10/V12 are NOT clipped at 400 Hz!
+            // Expand the search band with firing frequency to include higher harmonics.
             double hitProm = 0.0, totProm = 1e-6;
             double scanLoHz = std::max(12.0, 0.45 * fCrank);
             double scanHiHz = std::min(2200.0, std::max(360.0, 3.2 * fFire));
@@ -1287,7 +1282,7 @@ IdentifyResult identifyEngine(const std::vector<float>& interleaved, int sampleR
             double ord = 0.5 * (double)(m + 1);
             if (ord > std::min(24.0, 3.2 * tmpl.firingOrder) + 0.01) break;
             if (tmpl.orderW[m] < 0.35) continue;
-            if (ord * avgFCrank > 2200.0) break; // don't penalize V10/V12 for natural HF rolloff above 2.2 kHz
+            if (ord * avgFCrank > 2200.0) break; // match the upper limit of the peak search
             double w = tmpl.orderW[m] / std::pow(std::max(1.0, ord / std::max(0.5, tmpl.firingOrder)), 0.55);
             fireHit += w * clampd(measOrd[m] / 11.0, 0.0, 1.0);
             fireRef += w;
@@ -1297,7 +1292,6 @@ IdentifyResult identifyEngine(const std::vector<float>& interleaved, int sampleR
         cm.orderScore = clampd(0.32 * fireStrength + 0.36 * meanExplained + 0.32 * meanF0Match - forbWeight * meanForbViol, 0.0, 1.0);
 
         // 2) Sub-order & firing-symmetry profile match with adaptive noise-floor subtraction
-        // (eliminates cylinder-count leakage bias on V6/V8/V10/V12 while sharpening notch/uneven contrast!)
         int nOrdCheck = std::min(EngineTemplate::kNumHalfOrders, (int)std::ceil(maxCheckOrd * 2.0));
         std::vector<double> ordVals((size_t)nOrdCheck, 0.0);
         for (int m = 0; m < nOrdCheck; ++m) ordVals[(size_t)m] = measOrd[m];
@@ -1311,8 +1305,7 @@ IdentifyResult identifyEngine(const std::vector<float>& interleaved, int sampleR
         for (int m = 0; m < nOrdCheck; ++m) {
             double ord = 0.5 * (double)(m + 1);
             double mv = std::pow(std::max(0.0, measOrd[m] - ordFloor), 1.35);
-            // Physical harmonic decay above firingOrder distinguishes weak-bank/strong-firing (V8flat/V10/V12)
-            // from monotonically decaying lower-order engines (i5turbo/i3/rotary)!
+            // Higher harmonics carry less weight than the firing frequency.
             double harmDecay = 1.0 / std::pow(std::max(1.0, ord / std::max(0.5, tmpl.firingOrder)), 0.45);
             double wv = std::pow(tmpl.orderW[m], 1.45) * harmDecay;
             mvArr[(size_t)m] = mv;
@@ -1348,7 +1341,7 @@ IdentifyResult identifyEngine(const std::vector<float>& interleaved, int sampleR
         double directMinRpm = (std::fabs(directMinRpmBank - cfg.idleRpm) < std::fabs(directMinRpmFire - cfg.idleRpm))
                                   ? directMinRpmBank : directMinRpmFire;
 
-        // Hard redline ceiling check (penalizes clearly exceeding limiter, e.g. flat6 at 8261 rpm on v8sc!)
+        // Hard redline ceiling check
         if (cm.impliedMaxRpm > cfg.limiterRpm * 1.045) {
             rpmScore -= clampd((cm.impliedMaxRpm - cfg.limiterRpm * 1.045) / cfg.limiterRpm * 3.8, 0.0, 0.78);
         }

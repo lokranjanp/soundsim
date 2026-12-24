@@ -17,7 +17,6 @@ struct RenderOptions {
     bool normalize = true;
     double targetPeakDbfs = -1.0;
     double gainDb = 0.0;             // used when normalize == false
-    double maxRmsPaForFixedGain = 0; // optional reference
     std::string telemetryCsv;
     bool progress = true;
 };

@@ -6,6 +6,7 @@ namespace ss {
 
 namespace {
 constexpr double kChokeFlux = 228.0;      // kg/s per m^2 of effective area, choked ambient air (310 K)
+constexpr double kIdleVacuum = -0.84 * kP0; // plenum gauge pressure where the idle bypass opens
 constexpr double kCombToPa = 2.6e-7;      // structure transfer: Pa @1 m per N/s of gas-force rate
 constexpr double kMechToPa = 1.6e-6;      // mechanical impact transfer (valves, slap, injectors, fins)
 constexpr double kPopFraction = 0.25;     // share of afterfire heat converted into a pressure pulse
@@ -116,7 +117,7 @@ void EngineSim::build() {
     for (int g = 0; g < (int)ex.groups.size(); ++g) {
         std::vector<PipeEnd> ends;
         for (int ci : ex.groups[g]) {
-            double L = cfg_.cylinders[ci].headerLength > 0 ? cfg_.cylinders[ci].headerLength : ex.headerLength;
+            double L = cfg_.headerLength(ci);
             L *= (1.0 + 0.008 * rng_.bipolar()); // natural manufacturing variation avoids cloned phase
             int h = net_.addPipe(L, ex.headerDia, ex.headerTemp, kGammaExh, 0.0, true, ex.rasp);
             exhaustEnd_[ci] = {h, 0};
@@ -261,7 +262,10 @@ void EngineSim::startRunning(double rpmStart) {
         c.fueled = true; c.fuelFrac = 1.0 / (1.0 + kAFRStoich); c.pPrevAc = c.p;
     }
     if (plenum_ >= 0) {
-        net_.volumes[plenum_].p = -0.70 * kP0;
+        // A warm idle already has manifold vacuum. Excess air here causes an initial
+        // rev flare and winds down the idle controller before recording starts.
+        const bool warmIdle = rpmStart <= cfg_.idleRpm && throttleCmd_ == 0;
+        net_.volumes[plenum_].p = warmIdle ? kIdleVacuum : -0.70 * kP0;
         for (auto& e : net_.volumes[plenum_].ends) {
             Pipe& P = net_.pipes[e.pipe];
             double w = 0.5 * net_.volumes[plenum_].p;
@@ -367,8 +371,8 @@ void EngineSim::updateEcu(double dte) {
         } else if (dashpot_ > 0.01 && r > cfg_.idleRpm * 0.80) {
             area += idleFF_ * dashpot_;
         }
-        if (plenum_ >= 0 && r > cfg_.idleRpm * 0.5 && net_.volumes[plenum_].p < -0.84 * kP0) {
-            double vacDef = (-0.84 * kP0 - net_.volumes[plenum_].p) / (0.08 * kP0);
+        if (plenum_ >= 0 && r > cfg_.idleRpm * 0.5 && net_.volumes[plenum_].p < kIdleVacuum) {
+            double vacDef = (kIdleVacuum - net_.volumes[plenum_].p) / (0.08 * kP0);
             area += idleFF_ * clampd(vacDef * 1.8, 0.0, 2.5);
         }
     }

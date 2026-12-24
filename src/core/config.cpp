@@ -350,6 +350,11 @@ bool loadConfigFile(const std::string& path, EngineConfig& c, std::string& err) 
     return true;
 }
 
+static bool hasCustomHeaders(const EngineConfig& c) {
+    return std::any_of(c.cylinders.begin(), c.cylinders.end(),
+                       [](const CylinderSpec& cy) { return cy.headerLength > 0; });
+}
+
 std::string describeConfig(const EngineConfig& c) {
     std::ostringstream o;
     o << std::fixed;
@@ -380,7 +385,13 @@ std::string describeConfig(const EngineConfig& c) {
     o << "  intake        : " << (c.intake.itb ? "individual throttles " : "single throttle ") << c.intake.throttleDia * 1e3 << " mm";
     if (!c.intake.itb) o << ", plenum " << c.intake.plenumVolume * 1e3 << " L";
     o << ", runners " << c.intake.runnerLength * 1e3 << "x" << c.intake.runnerDia * 1e3 << " mm, airbox " << c.intake.airboxVolume * 1e3 << " L\n";
-    o << "  exhaust       : headers " << c.exhaust.headerLength * 1e3 << "x" << c.exhaust.headerDia * 1e3 << " mm, groups ";
+    o << "  exhaust       : headers ";
+    if (hasCustomHeaders(c)) {
+        for (int i = 0; i < n; ++i) o << (i ? "/" : "") << c.headerLength(i) * 1e3;
+    } else {
+        o << c.exhaust.headerLength * 1e3;
+    }
+    o << "x" << c.exhaust.headerDia * 1e3 << " mm, groups ";
     for (auto& g : c.exhaust.groups) { o << "["; for (size_t k = 0; k < g.size(); ++k) o << (k ? "+" : "") << g[k] + 1; o << "]"; }
     o << (c.exhaust.dual ? " dual" : " merged") << (c.exhaust.crossover ? " +H-pipe" : "");
     if (c.exhaust.mufflerChambers == 0) o << ", straight-through";
@@ -419,14 +430,9 @@ std::string exportConfig(const EngineConfig& c) {
     o << "\nbanks = ";
     for (size_t i = 0; i < c.cylinders.size(); ++i) o << (i ? "," : "") << c.cylinders[i].bank;
     o << "\n";
-    bool anyCustomHdr = false;
-    for (auto& cy : c.cylinders) if (cy.headerLength > 0) anyCustomHdr = true;
-    if (anyCustomHdr) {
+    if (hasCustomHeaders(c)) {
         o << "exhaust.header_lengths = ";
-        for (size_t i = 0; i < c.cylinders.size(); ++i) {
-            double L = c.cylinders[i].headerLength > 0 ? c.cylinders[i].headerLength : c.exhaust.headerLength;
-            o << (i ? "," : "") << L * 1e3;
-        }
+        for (int i = 0; i < c.numCylinders(); ++i) o << (i ? "," : "") << c.headerLength(i) * 1e3;
         o << "\n";
     }
     o << "exhaust.groups = ";

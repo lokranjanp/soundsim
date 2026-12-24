@@ -570,7 +570,7 @@ int runLiveCockpit(const CockpitOptions& opt) {
         }
 
         const double vol = volLin.load(std::memory_order_relaxed);
-        const double fadeStart = next ? fadeLevel : fadeLevel;
+        const double fadeStart = fadeLevel;
         const double fadeEnd = next ? 0.0 : std::min(1.0, fadeLevel + 0.25);
 
         int written = 0;

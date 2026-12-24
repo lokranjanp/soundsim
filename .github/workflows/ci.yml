@@ -49,11 +49,11 @@ jobs:
         shell: bash
         run: cmake --build build -j
 
-      - name: Run 21-preset physics & acoustics selftest
+      - name: Test all engine presets
         shell: bash
         run: ./build/soundsim selftest
 
-      - name: Run CLI, examples & hybrid identifier integration tests
+      - name: Test the CLI, examples, driving samples and engine identification
         shell: bash
         run: |
           set -euo pipefail
@@ -73,7 +73,16 @@ jobs:
           done
           rm -f /tmp/ci_ex.wav
 
-          # Hybrid audio-signature & probabilistic identifier checks (bike + car)
+          # Each preview should be linked to a known preset and decode on macOS.
+          for clip in examples/audio/*.m4a; do
+            "$BIN" info "$(basename "$clip" .m4a)" >/dev/null
+            grep -Fq "$clip" README.md
+            if [[ "$OSTYPE" == darwin* ]]; then
+              "$BIN" analyze "$clip" >/dev/null
+            fi
+          done
+
+          # Identify known recordings from each category.
           python3 - << 'EOF'
           import json, os, subprocess, sys
 
@@ -83,8 +92,10 @@ jobs:
               ("bike", "gt650"),
               ("bike", "street765"),
               ("car",  "i4"),
-              ("car",  "v8flat"),
-              ("car",  "v12"),
+              ("car",  "i4turbo"),
+              ("car",  "boxer4"),
+              ("car",  "v8"),
+              ("car",  "v10"),
           ]
           for cat, preset in checks:
               wav = f"/tmp/ci_{preset}.wav"

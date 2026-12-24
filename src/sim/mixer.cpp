@@ -31,7 +31,6 @@ bool makeMic(const std::string& name, const EngineSim& eng, MicSpec& m) {
 
 void Mixer::configure(const std::vector<SourceInfo>& sources, const MicSpec& mic, double fs) {
     mic_ = mic;
-    const bool bike = mic.name == "rider" || mic.name == "cabin";
     lines_.assign(sources.size(), DelayLine{});
     kinds_.clear();
     for (auto& s : sources) kinds_.push_back((int)s.kind);
@@ -65,7 +64,6 @@ void Mixer::configure(const std::vector<SourceInfo>& sources, const MicSpec& mic
         double fc = 0;
         if (mic.interior) {
             // transmission loss through firewall/body (car) or helmet (bike)
-            (void)bike;
             if (mic.name == "cabin") {
                 if (t.kind == (int)SourceKind::Exhaust) { fc = 280; t.gain *= 0.35; }
                 else if (t.kind == (int)SourceKind::Intake) { fc = 650; t.gain *= 0.25; }

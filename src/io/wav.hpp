@@ -9,7 +9,6 @@ namespace ss {
 bool writeWav24(const std::string& path, const std::vector<float>& interleaved,
                 int sampleRate, int channels, std::string& err);
 
-// Optional simple CSV writer for telemetry / dyno curves.
 struct WavData {
     int sampleRate = 0;
     int channels = 0;

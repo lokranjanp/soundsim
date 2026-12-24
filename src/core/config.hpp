@@ -101,6 +101,10 @@ struct EngineConfig {
     double knockCR = 0;                     // 0 = auto
 
     int numCylinders() const { return (int)cylinders.size(); }
+    double headerLength(int cylinder) const {
+        double length = cylinders[cylinder].headerLength;
+        return length > 0 ? length : exhaust.headerLength;
+    }
     double cycleDegrees() const { return twoStroke ? 360.0 : (rotary ? 1080.0 : 720.0); }
     double firingOrder() const {
         if (twoStroke) return (double)numCylinders();
@@ -115,6 +119,7 @@ struct EngineConfig {
 
 // Presets & one-word tuning bundles (granular --set overrides still apply on top)
 const std::vector<EngineConfig>& presets();
+const std::vector<std::string>& presetAliases(const std::string& name);
 bool getPreset(const std::string& name, EngineConfig& out);
 std::vector<std::pair<std::string, std::string>> tuneList();
 bool applyTune(EngineConfig& c, const std::string& tuneName, std::string& err);

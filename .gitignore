@@ -72,5 +72,7 @@ Testing/
 .vscode/
 .DS_Store
 
-# Rendered audio outputs
+# Local renders and telemetry from the README
 *.wav
+/drive.csv
+/rev.csv

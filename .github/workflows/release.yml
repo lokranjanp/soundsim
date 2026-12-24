@@ -62,7 +62,7 @@ jobs:
             -DCMAKE_CXX_FLAGS="-Werror"
           cmake --build build -j
 
-      - name: Release gate (21-preset selftest)
+      - name: Test all engine presets
         shell: bash
         run: ./build/soundsim selftest
 

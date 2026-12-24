@@ -3,134 +3,177 @@
 [![CI](https://github.com/lokranjanp/soundsim/actions/workflows/ci.yml/badge.svg)](https://github.com/lokranjanp/soundsim/actions/workflows/ci.yml)
 [![Release](https://github.com/lokranjanp/soundsim/actions/workflows/release.yml/badge.svg)](https://github.com/lokranjanp/soundsim/releases)
 
-Physics-based internal combustion engine and exhaust/intake acoustic simulator written in C++20. Runs a 1-D digital-waveguide gas-dynamics network (with coupled compressible valve/orifice flow, turbulent pipe friction, nonlinear exhaust wave steepening, and thermal sound-speed modulation) coupled to a single-zone thermodynamic cylinder model (exact slider-crank kinematics, `cv(T)`/`gamma(T)`, Woschni combustion swirl heat transfer, RPM-dependent pent-roof knock model, Chen-Flynn `P_max`-coupled FMEP), forced induction (turbocharger with turbine backpressure + BOV/surge flutter & Roots supercharger), drivetrain dynamics, 3-D stereo mic propagation, and a Hadamard diffuse output stage — simulating at 96 kHz and decimating via windowed-sinc FIR to 48 kHz 24-bit WAV or live macOS AudioToolbox output.
+soundsim is a C++20 engine sound simulator for cars and motorcycles. It models
+each cylinder firing and follows the pressure waves through the intake and
+exhaust. Change the firing order, pipe lengths, or gearing, then listen to the
+result in a stereo WAV file. On macOS you can also drive live.
 
-## Built-in Presets (21)
+## Listen to a drive
 
-- **Cars (16)**:
-  - Naturally aspirated: `i3`, `i4`, `boxer4` (unequal-length headers), `flat6` (air-cooled 911-like flat-6), `v4` (90° shared-pin V4), `v6`, `v8` (cross-plane + H-pipe), `v8flat` (flat-plane 9000 rpm V8), `v10` (72° ITB V10 screamer), `v12` (65° V12), `rotary` (1.3 L twin-rotor 13B-like Wankel)
-  - Forced induction: `i4turbo` (1.4 bar rally turbo + flutter), `i5turbo` (2.2 L 5-cyl Quattro-like turbo + surge flutter), `i6turbo` (3.0 L 2JZ-like single turbo + crisp BOV), `v6turbo` (3.0 L twin-turbo V6), `v8sc` (6.2 L Roots supercharged V8)
-- **Motorcycles (5 — real-world factory engine & drivetrain specs)**:
-  - `classic350` — **Royal Enfield Classic 350** (J-series 349 cc air/oil-cooled long-stroke single, 72 × 85.8 mm, 9.5:1, SOHC 2v, 32 mm EFI, 5-speed, 195 kg kerb)
-  - `speed400` — **Triumph Speed 400 / Scrambler 400 X** (TR-series 398 cc liquid-cooled single, 89 × 64 mm, 12.0:1, DOHC 4v, 6-speed, 179 kg kerb)
-  - `duke390` — **2024+ KTM 390 Duke** (LC4c 399 cc liquid-cooled single, 89 × 64 mm, 12.6:1, DOHC 4v, 46 mm RBW EFI, quickshifter, 6-speed, 165 kg kerb)
-  - `gt650` — **Royal Enfield Continental GT 650** (648 cc air/oil-cooled 270° parallel twin, 78 × 67.8 mm, 9.5:1, SOHC 8v, dual 34 mm EFI, twin pipes, 6-speed, 212 kg kerb)
-  - `street765` — **2023+ Triumph Street Triple 765 RS** (765 cc liquid-cooled 120° inline-3, 78 × 53.4 mm, 13.25:1, DOHC 12v, quickshifter, 76/41 primary whistle, 6-speed, 188 kg kerb)
+Start with the [inline-four](examples/audio/i4.m4a?raw=true). At about **3.9 seconds**
+it shifts into second. The engine drops from roughly 8,000 to 5,300 rpm while
+the car keeps accelerating. Compare that with the [V8](examples/audio/v8.m4a?raw=true)
+or the [GT 650](examples/audio/gt650.m4a?raw=true).
 
-See `examples/` for custom `.cfg` builds: [screamer_v10.cfg](examples/screamer_v10.cfg), [gt650_cafe_megaphones.cfg](examples/gt650_cafe_megaphones.cfg), and [turbo_boxer4.cfg](examples/turbo_boxer4.cfg).
+Each link below opens a **12-second M4A** from the simulator's `drive` scenario.
+Every run starts in first gear, opens the throttle and shifts automatically.
+All use the stock tune and the exhaust microphone. We matched the playback
+levels so you can compare tone and rhythm.
 
-## Easy One-Word Tuning Presets + Granular Overrides
+### Cars
 
-Use `-t / --tune <profile>` (or `<preset>+<tune>` shorthand) for instant builds without memorizing dozens of parameters — and layer any granular `--set key=value` override on top whenever you want full control:
+| Audio | Engine | Redline | What shapes the sound |
+| --- | --- | ---: | --- |
+| [`i4`](examples/audio/i4.m4a?raw=true) | 2.0 L inline-four | 7,800 rpm | Four equal-length pipes merge into two, then one |
+| [`i4turbo`](examples/audio/i4turbo.m4a?raw=true) | 2.0 L turbo four | 7,200 rpm | 1.4 bar of boost and turbo flutter when you lift off |
+| [`boxer4`](examples/audio/boxer4.m4a?raw=true) | 2.5 L flat-four | 6,500 rpm | Unequal pipe lengths give the exhaust its rumble |
+| [`i5turbo`](examples/audio/i5turbo.m4a?raw=true) | 2.2 L turbo five | 7,800 rpm | Five unequal pipes carry the pulses from the 1-4-2-5-3 firing order |
+| [`flat6`](examples/audio/flat6.m4a?raw=true) | 3.6 L flat-six | 7,600 rpm | Twin exhausts and the ringing of air-cooled fins |
+| [`i6turbo`](examples/audio/i6turbo.m4a?raw=true) | 3.0 L turbo inline-six | 7,600 rpm | Six cylinders feed one turbo and one tailpipe |
+| [`v6`](examples/audio/v6.m4a?raw=true) | 3.5 L 60° V6 | 6,800 rpm | A Y-pipe joins the two banks before the muffler |
+| [`v8`](examples/audio/v8.m4a?raw=true) | 5.7 L cross-plane V8 | 6,000 rpm | Uneven pulses on each bank, with an H-pipe linking the two sides |
+| [`v8sc`](examples/audio/v8sc.m4a?raw=true) | 6.2 L supercharged V8 | 6,400 rpm | A belt-driven blower adds a whine that rises with rpm |
+| [`v10`](examples/audio/v10.m4a?raw=true) | 5.2 L 72° V10 | 8,800 rpm | One firing every 72° and five pipes per bank |
 
-| Tune | Effect |
+### Motorcycles
+
+| Audio | Model | Engine | Redline |
+| --- | --- | --- | ---: |
+| [`classic350`](examples/audio/classic350.m4a?raw=true) | Royal Enfield Classic 350 | Long-stroke single | 6,500 rpm |
+| [`speed400`](examples/audio/speed400.m4a?raw=true) | Triumph Speed 400 | Liquid-cooled single | 9,500 rpm |
+| [`duke390`](examples/audio/duke390.m4a?raw=true) | KTM 390 Duke | Single with a quickshifter | 10,000 rpm |
+| [`gt650`](examples/audio/gt650.m4a?raw=true) | Royal Enfield Continental GT 650 | Parallel twin with a 270° crank | 7,400 rpm |
+| [`street765`](examples/audio/street765.m4a?raw=true) | Triumph Street Triple 765 RS | Inline triple | 12,400 rpm |
+
+## Build and record
+
+On Linux or macOS, use CMake 3.20 or newer and a C++20 compiler. From the
+project directory, build soundsim and reproduce the inline-four drive as a WAV.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./build/soundsim render i4 -s drive -d 12 -m exhaust -o drive.wav --telemetry drive.csv
+```
+
+Open `drive.wav` in an audio player. The simulator logs 50 readings per second
+to `drive.csv`, including rpm, throttle, gear, speed, torque and boost. To find
+the shifts, run this Python snippet in the same directory.
+
+```python
+import csv
+
+with open("drive.csv", newline="") as log:
+    rows = csv.DictReader(log)
+    gear = next(rows)["gear"]
+    for row in rows:
+        if row["gear"] != gear:
+            print(f"{float(row['time']):.2f} s   {gear} → {row['gear']}   {row['speed_kmh']} km/h")
+            gear = row["gear"]
+```
+
+The first shift comes at 3.90 seconds. First gear has a ratio of 3.27 and
+second has a ratio of 2.13. At a fixed road speed, that gives
+`8,000 × 2.13 / 3.27 ≈ 5,210 rpm`. The car picks up a little speed as the
+clutch engages, so the logged rpm settles slightly higher.
+
+## Try two experiments
+
+**Rev in neutral.** The `rev` scenario opens the throttle three times, then
+holds it partway open. Watch the orange throttle line and the green rpm line.
+The engine keeps spinning after the throttle closes because the crankshaft
+and flywheel store energy.
+
+```sh
+./build/soundsim render i4 -s rev -o rev.wav --telemetry rev.csv
+```
+
+![Loop of the inline-four rev showing throttle position, engine speed and exhaust waveform over 12 seconds](examples/i4-rev.svg)
+
+**Hold the rpm steady.** The loop below puts each engine on a simulated dyno,
+which holds the crankshaft at 3,000 rpm with the throttle half open. Use
+`--script` to set a value at a given time with `=` or ramp to it with `~`.
+
+```sh
+for engine in i4 boxer4 v8; do
+  ./build/soundsim render "$engine" --script 'rpm:0=3000,thr:0=0.5' -d 4 -o "$engine.wav"
+done
+./build/soundsim analyze i4.wav --rpm 3000 --cyl 4
+```
+
+Each cylinder in a four-stroke engine fires once every two crank revolutions.
+The average firing rate in hertz is `rpm × cylinders / 120`. At 3,000 rpm, both
+fours fire **100 times a second** and the V8 fires **200 times a second**.
+
+Listen to the two fours. The inline-four fires in the order **1-3-4-2**.
+Each cylinder feeds a 450 mm exhaust pipe, called a header. The boxer's
+headers range from 300 to 950 mm. The pulses travel different distances
+before the pipes join at the collector. That changes which frequencies get
+louder, so the strongest peak in the recording can be well above or below 100 Hz.
+
+## Drive live on macOS
+
+Run `./build/soundsim play v8`. Press **A** to loop a drive from idle through
+acceleration, cruising, downshifts and braking. Press **A** again to return to
+neutral, then **X** to select first gear.
+
+| Keys | Action |
 | --- | --- |
-| `stock` | Factory preset configuration as designed |
-| `sport` | Freer-flowing 1-chamber sport exhaust, sharper rasp & subtle overrun crackle |
-| `straight` | Straight-piped (0 muffler chambers), maximum rasp & sharp pops |
-| `track` | High-CR (+1.0), light flywheel (-25%), quickshifter, sport pipe & spark-cut limiter |
-| `crackle` | Aggressive overrun pop-and-bang tune (DFCO off, late crackle ignition, spark-cut) |
-| `quiet` | Refined 2-chamber high-absorption touring exhaust with smooth tone |
-| `turbo` | Bolt-on 1.1 bar turbocharger with BOV surge flutter (auto-lowers CR for boost) |
-| `supercharged` | Bolt-on 0.75 bar Roots supercharger with rotor whine |
+| **W** / **S** / **Space** | Accelerate, brake or blip the throttle |
+| **X** / **Z** / **G** | Shift up, shift down or toggle automatic shifting |
+| **←** / **→** | Switch engines |
+| **T** / **C** | Cycle tunes or move the microphone |
+| **R** / **Q** | Toggle recording or quit |
 
-## Build
+## Tune and compare
 
-```sh
-cmake -S . -B cmake-build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build cmake-build-release
-```
-
-## Live Interactive Cockpit
+Start with a preset, apply a tune with `-t`, then use `--set` to change individual
+parameters. A `.cfg` file saves the same settings for another run.
 
 ```sh
-soundsim play                       # open all 21 engines live (starts on v8)
-soundsim play street765 -t sport    # start directly on a tuned Triumph 765 RS
+./build/soundsim info boxer4                    # Firing order and pipe lengths
+./build/soundsim compare gt650 gt650+straight   # Stock mufflers vs open pipes
+./build/soundsim dyno i6turbo --step 500        # Torque and power every 500 rpm
+./build/soundsim render v8 -t sport --set exhaust.tail_dia=70 -m cabin -s drive
+./build/soundsim render -c examples/turbo_boxer4.cfg -s rev -o turbo.wav
 ```
 
-Cockpit controls (supports Kitty key-release protocol for true hold-to-press pedals, with automatic repeat fallback on older terminals):
+Use `./build/soundsim params` for names and units, or `./build/soundsim --help`
+for the command list. The [example configs](examples/) include a custom V10 and
+a GT 650 with different exhausts.
 
-- **`W` / `↑`** hold gas · **`S` / `↓`** hold brake · **`Space`** crisp rev blip · **`0`–`9`** latch steady throttle
-- **`X` / `Z`** gear up / down (with quickshifter / rev-match downshifts) · **`V`** clutch · **`G`** toggle automatic gearbox
-- **`←` / `→`** switch between all 21 engines live (glitch-free crossfade) · **`T`** cycle tuning profiles live
-- **`A`** toggle auto-drive demo (idle, blips, limiter, standing launch, cruise & downshifts)
-- **`C`** cycle mic (`exhaust` / `engine` / `cabin` or `rider` / `passby` / `far`) · **`R`** record live 24-bit WAV · **`E`** ignition / starter · **`+`/`-`** volume · **`Q`** quit
+## Inside the simulation loop
 
-## CLI Usage
+By default, soundsim takes 96,000 simulation steps per second. Two steps
+produce one stereo frame in the 48 kHz, 24-bit WAV.
 
-```sh
-soundsim presets                           # list all 21 presets & aliases
-soundsim tunes                             # list all one-word tuning bundles
-soundsim info street765                    # geometry, firing cycle diagram & exhaust layout
-soundsim info gt650                        # 270° twin firing intervals & dual exhaust specs
-soundsim params                            # list all granular --set overrides grouped by subsystem
-soundsim mics                              # list mic positions (exhaust, engine, cabin, rider, passby, far)
-soundsim scenarios                         # list scenarios (idle, rev, sweep, limiter, startup, drive, cruise, overrun)
+1. **Driver and drivetrain.** `src/app/scenario.cpp` sets the throttle, clutch
+   and gear. In a drive, engine torque, gearing and road resistance determine
+   how quickly rpm changes.
+2. **Cylinders.** `src/sim/engine.cpp` uses the crank angle to work out piston
+   position and valve opening. It tracks pressure and temperature in each
+   cylinder as the mixture burns and pushes the piston down.
+3. **Pipes.** `src/sim/network.cpp` follows pressure waves along the intake
+   and exhaust. Waves reflect at pipe ends and meet at junctions. Pipe length
+   and gas temperature affect when they arrive.
+4. **Microphone.** `src/sim/mixer.cpp` combines intake, exhaust and mechanical
+   sounds. Distance, ground reflections and the cabin or helmet change what
+   reaches the left and right channels.
 
-# Render 24-bit stereo WAV + acoustic analysis + optional speaker playback (macOS)
-soundsim render classic350 -s overrun -m engine --analyze --play
-soundsim render gt650 -t straight -s rev --analyze --play
-soundsim render duke390 -s drive -m rider --play
-soundsim render street765 -s rev --analyze --play
-soundsim render v8 -t crackle -s rev --analyze --play
+Run `./build/soundsim selftest` to check the presets. For cars, it checks
+average idle speed within 5% of target and looks for a peak within 1.5 Hz of
+the expected firing rate at 3,000 rpm. The `FIRE Hz(dB)` column shows that
+rate and how loud it is relative to the strongest engine harmonic.
 
-# Custom keyframe script (step `T=V`, ramp `T~V`)
-soundsim render i4 --script "rpm:0=2000,rpm:4~7500,thr:0=1" -m exhaust --analyze
+The presets approximate real engines. They haven't been calibrated against
+recordings of individual vehicles.
 
-# Export, customize & run config files
-soundsim dump gt650 -t sport --set exhaust.muffler_absorption=0.18 -o my_gt650.cfg
-soundsim render -c examples/gt650_cafe_megaphones.cfg -s rev --play
+To compare a recording with the built-in engines, try
+`./build/soundsim identify drive.wav --car` or use `--bike` for motorcycles.
+Treat the ranking as a shortlist, especially for steady speeds and similar
+engine layouts.
 
-# Headless dyno sweep with terminal Torque/HP plot
-soundsim dyno street765 --step 500 --csv street765_dyno.csv
-soundsim dyno classic350 --step 250
+## Credits
 
-# Side-by-side physics & acoustics comparison (supports preset+tune shorthand)
-soundsim compare speed400 duke390
-soundsim compare gt650 gt650+straight
-soundsim compare v8 v8+straight
-
-# Analyze any audio file (spectrum, bands, spectral centroid, engine orders)
-soundsim analyze street765_rev.wav --rpm 6000 --cyl 3
-
-# Hybrid audio-signature & probabilistic engine identification (only car/bike category required!)
-# Supports WAV natively plus MP3/M4A/AAC/FLAC/AIFF/CAF on macOS via AudioToolbox
-soundsim identify exhaust_clip.wav --bike
-soundsim identify track_pull.m4a --car --top 5
-soundsim identify engine_rev.wav --car --start 2.0 --duration 6.0 --json
-
-# Verify network validity, idle stability, dyno/boost & acoustics across all 21 presets
-soundsim selftest
-```
-
-Add `--color` or `--no-color` to force ANSI colors on or off (auto-detects TTY).
-
-## Hybrid Engine Audio Identification (`soundsim identify`)
-
-Give `soundsim identify` any engine audio recording plus only `--car` or `--bike` (no RPM, cylinder count, or preset hint required):
-
-```sh
-soundsim identify mystery_bike.wav --bike
-soundsim identify highway_pull.m4a --car --top 5 --json
-```
-
-It runs a 3-stage hybrid DSP + probabilistic inference pipeline:
-
-1. **Multi-resolution spectral & temporal breakdown**: Welch PSD (7-band energy, dominant peaks, centroid, 85% rolloff, spectral flatness), dual-window STFT (64 ms zero-padded full-band FFT for smear-free fast revs + 256 ms decimated low-band FFT for 1.46 Hz resolution down to 8 Hz), real power cepstrum, 200 Hz amplitude-envelope modulation FFT, and a banded physical-inertia Viterbi fundamental pitch tracker.
-2. **Physical acoustic signature detectors**: solitary sweeping turbo spool whistle (3.8–9.2 kHz), post-lift blow-off valve hiss & 9.5–25.5 Hz compressor-surge flutter, non-integer 12.2×/24.4×/36.6× Roots supercharger harmonic ladder, high-Q stationary air-cooled fin ringing (1.85–8.8 kHz), straight-cut primary gear whine, and 950 Hz high-pass 3 ms overrun crackle/pop transients.
-3. **Probabilistic Bayesian / Viterbi engine inference**: derives each candidate engine's analytical half-order spectrum (including dual-bank isolation, crossover coupling, and unequal-length header/interval modulation) directly from `EngineConfig`, solves the optimal per-candidate RPM trajectory `R_k(t)` via banded Viterbi DP, combines five orthogonal likelihoods (order comb alignment, adaptive-floor order symmetry, RPM operating envelope fit, physical signatures, and physics-derived timbre/dynamics), and outputs softmax posterior probabilities with a calibrated `HIGH` / `MEDIUM` / `LOW` confidence score.
-
-## Architecture
-
-- `src/cli/` — motorsport ANSI theme (sub-character tachometer & G-meter, 360°/720°/1080° firing timelines, dual-axis dyno plot) and full-screen live interactive cockpit (`cockpit.*`)
-- `src/core/` — constants + denormal flushing (`flushDenormals`), deterministic xorshift64\* RNG, DSP (`DelayLine`, `OnePoleLP/HP`, `Biquad`, `Decimator`), engine/boost/tune schema, config exporter, and 21 presets
-- `src/sim/network.*` — 1-D bidirectional digital-waveguide pipe network (mass-conserving AC wall attenuation with DC baseline tracker, turbulent pipe losses, nonlinear finite-amplitude exhaust wave steepening for rasp, thermal sound-speed modulation, biased radiating open ends, scattering junctions, 0-D plenum/airbox volumes, two-pass compressible choked orifices)
-- `src/sim/engine.*` — single-zone cylinder thermodynamics (`cv(T)`/`gamma(T)`), exact analytical slider-crank kinematics, 4-stroke / 2-stroke crankcase-reed / twin-rotor Wankel cycles, Wiebe heat release (rich-peak flame speed), Woschni 1967 combustion swirl heat transfer (`p - p_motored`), RPM-dependent pent-roof knock model, Chen-Flynn `P_max`-coupled FMEP, turbocharger spool/backpressure/whistle/BOV surge flutter, 4-harmonic Roots supercharger whine, ECU (PI idle + proportional spark reserve, DFCO + exit dashpot, overrun crackle-tune, fuel/spark limiter), sharp crack-and-cool afterfires, rotational-inertia drivetrain, modal block/fin radiation, Nyquist-safe gear whine, and Mach-capped tailpipe jet noise
-- `src/sim/mixer.*` — 3-D point-source propagation + `MasterStage` (4-line Hadamard diffuse outdoor space, cabin resonance, live recorder AGC & smooth soft limiter)
-- `src/app/` — scenario/keyframe driver, WAV renderer, telemetry CSV logger, and dyno sweep runner
-- `src/io/` — multi-format audio reader (8/16/24/32-bit PCM & IEEE float WAV + macOS `AudioToolbox` `ExtAudioFile` decoder for MP3/M4A/AAC/FLAC/AIFF/CAF), 24-bit WAV writer, and macOS AudioToolbox live output
-- `src/analysis/` — Welch PSD spectrum, octave-like band energy, spectral centroid, engine-order extractor (`analysis.*`), and the hybrid dual-resolution STFT / cepstrum / signature / probabilistic Viterbi engine identifier (`identifier.*`)
-
-## Acknowledgements
-
-Several live-cockpit and acoustic concepts — including Kitty keyboard protocol hold-to-press pedals, nonlinear exhaust wave steepening, compressor-surge BOV flutter, Hadamard diffuse output staging, recorder-style live AGC, and the auto-drive showcase pattern — were adapted from [Meenic/firing-order](https://github.com/Meenic/firing-order) (MIT License).
+The live controls and parts of the sound simulation draw on
+[Meenic/firing-order](https://github.com/Meenic/firing-order) (MIT license).
