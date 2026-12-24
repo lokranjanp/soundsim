@@ -14,12 +14,10 @@
 #include <thread>
 #include <vector>
 
-#include <termios.h>
-#include <unistd.h>
-
 #include "analysis/analysis.hpp"
 #include "app/scenario.hpp"
 #include "app/simulator.hpp"
+#include "cli/cockpit.hpp"
 #include "cli/theme.hpp"
 #include "core/config.hpp"
 #include "core/constants.hpp"
@@ -35,35 +33,6 @@ namespace {
 
 std::atomic<bool> gStop{false};
 void onSigInt(int) { gStop.store(true); }
-
-struct TermRaw {
-    termios old{};
-    bool active = false;
-    TermRaw() {
-        if (isatty(STDIN_FILENO)) {
-            tcgetattr(STDIN_FILENO, &old);
-            termios raw = old;
-            raw.c_lflag &= (tcflag_t)~(ICANON | ECHO);
-            raw.c_cc[VMIN] = 0;
-            raw.c_cc[VTIME] = 0;
-            tcsetattr(STDIN_FILENO, TCSANOW, &raw);
-            active = true;
-        }
-    }
-    ~TermRaw() {
-        if (active) tcsetattr(STDIN_FILENO, TCSANOW, &old);
-    }
-};
-
-struct CursorGuard {
-    bool tty = false;
-    CursorGuard() : tty(isatty(STDOUT_FILENO) != 0) {
-        if (tty) std::cout << "\x1b[?25l" << std::flush;
-    }
-    ~CursorGuard() {
-        if (tty) std::cout << "\x1b[?25h" << th::reset() << std::flush;
-    }
-};
 
 double parseDoubleArg(const std::string& flag, const std::string& val) {
     try {
@@ -111,23 +80,24 @@ void printUsage() {
     };
 
     std::cout << th::section("Commands", 78) << "\n";
-    cmdRow("presets",                      "List all built-in car & bike engine presets");
-    cmdRow("info <preset> [cfg opts]",     "Inspect geometry, 720° firing timeline & exhaust layout");
-    cmdRow("params",                       "List all tunable --set parameters grouped by subsystem");
-    cmdRow("mics",                         "List stereo microphone positions");
-    cmdRow("scenarios",                    "List built-in driving & test scenarios");
+    cmdRow("play [preset] [options]",      "Interactive live cockpit (28 engines, easy pedals, auto-drive, rec)");
+    cmdRow("presets",                      "List all 28 built-in car & bike engine presets");
+    cmdRow("tunes",                        "List one-word tuning bundles (--tune stock|sport|straight|...)");
+    cmdRow("info <preset> [cfg opts]",     "Inspect geometry, firing timeline & exhaust layout");
     cmdRow("render <preset> [options]",    "Simulate & render stereo 24-bit WAV (+ --analyze / --play)");
     cmdRow("dyno <preset> [options]",      "Run headless dyno sweep with terminal Torque/HP plot");
-    cmdRow("compare <A> <B> [options]",    "Side-by-side dyno, idle & acoustic comparison of two engines");
-    cmdRow("dump <preset> [-o file.cfg]",  "Export preset (+ --set overrides) to a reusable .cfg file");
-    cmdRow("play <preset> [options]",      "Real-time interactive engine cockpit (macOS audio)");
+    cmdRow("compare <A> <B> [options]",    "Side-by-side dyno, idle & acoustic comparison (supports A+tune)");
+    cmdRow("dump <preset> [-o file.cfg]",  "Export preset (+ --tune / --set) to a reusable .cfg file");
+    cmdRow("params",                       "List all granular --set parameters grouped by subsystem");
+    cmdRow("mics / scenarios",             "List stereo microphone positions or built-in driving scenarios");
     cmdRow("analyze <file.wav> [options]", "Analyze spectrum, bands, and engine orders of a WAV");
-    cmdRow("selftest",                     "Verify physics, idle stability & acoustics across presets");
+    cmdRow("selftest",                     "Verify physics, idle stability & acoustics across all presets");
 
-    std::cout << "\n" << th::section("Global & Config Options", 78) << "\n";
-    optRow("--color / --no-color",     "Force ANSI colors on or off (auto-detects TTY)");
+    std::cout << "\n" << th::section("Easy Presets & Granular Control", 78) << "\n";
+    optRow("-t, --tune <profile>",     "One-word build preset: stock, sport, straight, track, crackle, quiet, turbo, supercharged");
     optRow("-c, --config <file>",      "Load key=value engine config file (supports `base = <preset>`)");
-    optRow("--set <key=value>",        "Override any parameter (repeatable; see `soundsim params`)");
+    optRow("--set <key=value>",        "Granular parameter override on top of any preset/tune (repeatable)");
+    optRow("--color / --no-color",     "Force ANSI colors on or off (auto-detects TTY)");
 
     std::cout << "\n" << th::section("Render Options", 78) << "\n";
     optRow("-o, --out <file.wav>",     "Output WAV path (default: <preset>_<scenario>.wav)");
@@ -151,20 +121,38 @@ void printUsage() {
     optRow("--no-chart",               "Hide terminal Torque/HP curve chart");
 
     std::cout << "\n" << th::section("Examples", 78) << "\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render v8 -s rev --analyze --play\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render i5turbo -s rev --analyze --play\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render thumper500 -s overrun -m engine --play\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render 2t250 -s rev --play\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim compare v8 v8sc\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim play\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim play                                   " << th::dim() << "# instant live cockpit (28 engines)" << th::reset() << "\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim play i5turbo -t straight               " << th::dim() << "# straight-piped rally 5-cyl live" << th::reset() << "\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render v8 -t crackle -s rev --play     " << th::dim() << "# one-word tune bundle" << th::reset() << "\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render thumper500 -t straight -s overrun -m engine --play\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render 2t250 -s rev --analyze --play\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim compare v8 v8+straight                 " << th::dim() << "# compare stock vs tuned" << th::reset() << "\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim dyno rotary --step 500\n";
+}
+
+// Split optional "preset+tune" shorthand into (preset, inlineTune).
+void splitPresetTune(const std::string& spec, std::string& presetOut, std::string& inlineTuneOut) {
+    auto plus = spec.find('+');
+    if (plus != std::string::npos) {
+        presetOut = spec.substr(0, plus);
+        inlineTuneOut = spec.substr(plus + 1);
+    } else {
+        presetOut = spec;
+        inlineTuneOut.clear();
+    }
 }
 
 bool loadEngine(const std::string& presetOrEmpty, const std::string& cfgPath,
-                const std::vector<std::string>& sets, EngineConfig& cfg, std::string& err) {
+                const std::string& tuneNameIn, const std::vector<std::string>& sets,
+                EngineConfig& cfg, std::string& err, std::string* resolvedTune = nullptr) {
     bool loaded = false;
-    if (!presetOrEmpty.empty()) {
-        if (!getPreset(presetOrEmpty, cfg)) {
-            err = "unknown preset '" + presetOrEmpty + "' (see `soundsim presets`)";
+    std::string presetName, inlineTune;
+    splitPresetTune(presetOrEmpty, presetName, inlineTune);
+    std::string tuneName = !tuneNameIn.empty() ? tuneNameIn : inlineTune;
+
+    if (!presetName.empty()) {
+        if (!getPreset(presetName, cfg)) {
+            err = "unknown preset '" + presetName + "' (see `soundsim presets`)";
             return false;
         }
         loaded = true;
@@ -177,6 +165,10 @@ bool loadEngine(const std::string& presetOrEmpty, const std::string& cfgPath,
         err = "specify an engine preset or --config <file>";
         return false;
     }
+    if (!tuneName.empty()) {
+        if (!applyTune(cfg, tuneName, err)) return false;
+    }
+    if (resolvedTune) *resolvedTune = tuneName.empty() ? "stock" : tuneName;
     for (auto& kv : sets) {
         auto eq = kv.find('=');
         if (eq == std::string::npos) { err = "--set expects key=value, got: " + kv; return false; }
@@ -184,6 +176,19 @@ bool loadEngine(const std::string& presetOrEmpty, const std::string& cfgPath,
     }
     err = finalizeConfig(cfg);
     return err.empty();
+}
+
+int cmdTunes() {
+    std::cout << th::banner("Tuning Profiles", "one-word builds via -t / --tune <name> (or <preset>+<tune>)") << "\n";
+    for (auto& t : tuneList()) {
+        std::cout << "  " << th::bold() << th::accent() << std::left << std::setw(15) << t.first << th::reset()
+                  << t.second << "\n";
+    }
+    std::cout << "\n  " << th::dim() << "Tip: " << th::reset()
+              << "combine with granular " << th::cyan() << "--set key=value" << th::reset()
+              << " overrides, export with " << th::cyan() << "soundsim dump v8 -t track" << th::reset()
+              << ", or cycle live in " << th::cyan() << "soundsim play" << th::reset() << " with " << th::bold() << "T" << th::reset() << ".\n";
+    return 0;
 }
 
 int cmdPresets() {
@@ -322,7 +327,7 @@ int playBufferBlocking(const std::vector<float>& interleaved, int sampleRate) {
 }
 
 int cmdInfo(const std::vector<std::string>& args) {
-    std::string preset, cfgPath;
+    std::string preset, cfgPath, tuneName;
     std::vector<std::string> sets;
     for (size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
@@ -331,16 +336,18 @@ int cmdInfo(const std::vector<std::string>& args) {
             return args[++i];
         };
         if (a == "-c" || a == "--config") cfgPath = next();
+        else if (a == "-t" || a == "--tune") tuneName = next();
         else if (a == "--set") sets.push_back(next());
         else if (preset.empty() && a[0] != '-') preset = a;
         else throw std::runtime_error("unknown option: " + a);
     }
-    EngineConfig cfg; std::string err;
-    if (!loadEngine(preset, cfgPath, sets, cfg, err)) { th::printError(err); return 1; }
+    EngineConfig cfg; std::string err, resolvedTune;
+    if (!loadEngine(preset, cfgPath, tuneName, sets, cfg, err, &resolvedTune)) { th::printError(err); return 1; }
 
     std::ostringstream sub;
     sub << cfg.layoutName() << " · " << std::fixed << std::setprecision(0) << cfg.displacement() * 1e6
         << " cc · " << std::setprecision(1) << cfg.compression << ":1";
+    if (resolvedTune != "stock") sub << " · tune=" << resolvedTune;
     std::cout << th::banner(cfg.name, sub.str()) << "\n";
     std::cout << "  " << cfg.description << "\n\n";
 
@@ -364,13 +371,13 @@ int cmdInfo(const std::vector<std::string>& args) {
     std::cout << "  " << th::dim() << "acoustic net  : " << th::reset()
               << (eng.networkError().empty() ? th::badgeOk("OK") : th::badgeErr(eng.networkError())) << "\n";
 
-    std::cout << "\n" << th::section("720° Firing Cycle", 78) << "\n";
+    std::cout << "\n" << th::section(std::to_string((int)std::lround(cfg.cycleDegrees())) + "° Firing Cycle", 78) << "\n";
     std::cout << th::firingTimeline(cfg, 64);
     return 0;
 }
 
 int cmdRender(const std::vector<std::string>& args) {
-    std::string preset, cfgPath, outPath, scenarioName = "rev", script;
+    std::string preset, cfgPath, tuneName, outPath, scenarioName = "rev", script;
     std::vector<std::string> sets;
     RenderOptions opt;
     double durOverride = -1, prerollOverride = -1, analyzeRpm = 0;
@@ -384,6 +391,7 @@ int cmdRender(const std::vector<std::string>& args) {
         };
         if (a == "-o" || a == "--out") outPath = next();
         else if (a == "-s" || a == "--scenario") scenarioName = next();
+        else if (a == "-t" || a == "--tune") tuneName = next();
         else if (a == "--script") script = next();
         else if (a == "-d" || a == "--duration") durOverride = parseDoubleArg(a, next());
         else if (a == "--preroll") prerollOverride = parseDoubleArg(a, next());
@@ -408,8 +416,8 @@ int cmdRender(const std::vector<std::string>& args) {
         else throw std::runtime_error("unknown option: " + a);
     }
 
-    EngineConfig cfg; std::string err;
-    if (!loadEngine(preset, cfgPath, sets, cfg, err)) { th::printError(err); return 1; }
+    EngineConfig cfg; std::string err, resolvedTune;
+    if (!loadEngine(preset, cfgPath, tuneName, sets, cfg, err, &resolvedTune)) { th::printError(err); return 1; }
 
     Scenario sc;
     if (!script.empty()) {
@@ -420,10 +428,13 @@ int cmdRender(const std::vector<std::string>& args) {
     }
     if (durOverride > 0) sc.duration = durOverride;
     if (prerollOverride >= 0) sc.preroll = prerollOverride;
-    if (outPath.empty()) outPath = cfg.name + "_" + sc.name + ".wav";
+    if (outPath.empty()) {
+        outPath = cfg.name + (resolvedTune != "stock" ? ("_" + resolvedTune) : "") + "_" + sc.name + ".wav";
+    }
 
-    std::cout << th::bold() << th::accent() << "◈ " << th::bright() << cfg.name << th::reset()
-              << th::dim() << " (" << cfg.layoutName() << ", "
+    std::cout << th::bold() << th::accent() << "◈ " << th::bright() << cfg.name << th::reset();
+    if (resolvedTune != "stock") std::cout << " " << th::accent() << "[" << resolvedTune << "]" << th::reset();
+    std::cout << th::dim() << " (" << cfg.layoutName() << ", "
               << std::fixed << std::setprecision(0) << cfg.displacement() * 1e6 << " cc)  "
               << "scenario=" << th::reset() << th::cyan() << sc.name << th::reset()
               << th::dim() << " (" << std::setprecision(1) << sc.duration << " s)  mic=" << th::reset()
@@ -471,7 +482,7 @@ int cmdRender(const std::vector<std::string>& args) {
 }
 
 int cmdDyno(const std::vector<std::string>& args) {
-    std::string preset, cfgPath, csvPath;
+    std::string preset, cfgPath, tuneName, csvPath;
     std::vector<std::string> sets;
     double fromRpm = 0, toRpm = 0, stepRpm = 250, throttle = 1.0;
     uint64_t seed = 1;
@@ -490,18 +501,20 @@ int cmdDyno(const std::vector<std::string>& args) {
         else if (a == "--seed") seed = parseU64Arg(a, next());
         else if (a == "--no-chart") showChart = false;
         else if (a == "-c" || a == "--config") cfgPath = next();
+        else if (a == "-t" || a == "--tune") tuneName = next();
         else if (a == "--set") sets.push_back(next());
         else if (preset.empty() && a[0] != '-') preset = a;
         else throw std::runtime_error("unknown option: " + a);
     }
-    EngineConfig cfg; std::string err;
-    if (!loadEngine(preset, cfgPath, sets, cfg, err)) { th::printError(err); return 1; }
+    EngineConfig cfg; std::string err, resolvedTune;
+    if (!loadEngine(preset, cfgPath, tuneName, sets, cfg, err, &resolvedTune)) { th::printError(err); return 1; }
 
     auto pts = runDynoSweep(cfg, fromRpm, toRpm, stepRpm, throttle, seed);
     std::ostringstream sub;
     sub << cfg.layoutName() << " · " << std::fixed << std::setprecision(0) << cfg.displacement() * 1e6
         << " cc · " << std::setprecision(1) << cfg.compression << ":1 · "
         << std::setprecision(0) << throttle * 100 << "% WOT";
+    if (resolvedTune != "stock") sub << " · tune=" << resolvedTune;
     std::cout << th::banner(cfg.name + " Dyno Sweep", sub.str()) << "\n";
 
     DynoPoint maxT, maxP;
@@ -586,7 +599,7 @@ int cmdAnalyze(const std::vector<std::string>& args) {
 }
 
 int cmdDump(const std::vector<std::string>& args) {
-    std::string preset, cfgPath, outPath;
+    std::string preset, cfgPath, tuneName, outPath;
     std::vector<std::string> sets;
     for (size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
@@ -596,12 +609,13 @@ int cmdDump(const std::vector<std::string>& args) {
         };
         if (a == "-o" || a == "--out") outPath = next();
         else if (a == "-c" || a == "--config") cfgPath = next();
+        else if (a == "-t" || a == "--tune") tuneName = next();
         else if (a == "--set") sets.push_back(next());
         else if (preset.empty() && a[0] != '-') preset = a;
         else throw std::runtime_error("unknown option: " + a);
     }
     EngineConfig cfg; std::string err;
-    if (!loadEngine(preset, cfgPath, sets, cfg, err)) { th::printError(err); return 1; }
+    if (!loadEngine(preset, cfgPath, tuneName, sets, cfg, err)) { th::printError(err); return 1; }
     std::string text = exportConfig(cfg);
     if (outPath.empty()) {
         std::cout << text;
@@ -630,23 +644,31 @@ int cmdCompare(const std::vector<std::string>& args) {
         else throw std::runtime_error("unknown option: " + a);
     }
     if (pA.empty() || pB.empty()) {
-        th::printError("usage: soundsim compare <presetA> <presetB> [-m mic] [--rpm R]");
+        th::printError("usage: soundsim compare <presetA[+tune]> <presetB[+tune]> [-m mic] [--rpm R]");
         return 1;
     }
-    auto loadOne = [](const std::string& spec, EngineConfig& out) {
-        std::string err;
-        if (spec.size() > 4 && spec.substr(spec.size() - 4) == ".cfg") {
-            if (!loadConfigFile(spec, out, err)) throw std::runtime_error(err);
-        } else if (!getPreset(spec, out)) {
-            throw std::runtime_error("unknown preset '" + spec + "'");
+    auto loadOne = [](const std::string& spec, EngineConfig& out, std::string& label) {
+        std::string err, baseName, inlineTune;
+        splitPresetTune(spec, baseName, inlineTune);
+        if (baseName.size() > 4 && baseName.substr(baseName.size() - 4) == ".cfg") {
+            if (!loadConfigFile(baseName, out, err)) throw std::runtime_error(err);
+        } else if (!getPreset(baseName, out)) {
+            throw std::runtime_error("unknown preset '" + baseName + "'");
+        }
+        if (!inlineTune.empty()) {
+            if (!applyTune(out, inlineTune, err)) throw std::runtime_error(err);
+            label = out.name + "+" + inlineTune;
+        } else {
+            label = out.name;
         }
         err = finalizeConfig(out);
         if (!err.empty()) throw std::runtime_error(err);
     };
 
     EngineConfig cA, cB;
-    loadOne(pA, cA);
-    loadOne(pB, cB);
+    std::string lblA, lblB;
+    loadOne(pA, cA, lblA);
+    loadOne(pB, cB, lblB);
 
     struct Metrics {
         double maxNm = 0, nmRpm = 0, maxHp = 0, hpRpm = 0, maxBmep = 0, maxBoost = 0;
@@ -688,7 +710,7 @@ int cmdCompare(const std::vector<std::string>& args) {
     };
 
     Metrics mA = eval(cA), mB = eval(cB);
-    std::cout << th::banner("Engine Comparison · " + cA.name + " vs " + cB.name, "mic=" + micName) << "\n";
+    std::cout << th::banner("Engine Comparison · " + lblA + " vs " + lblB, "mic=" + micName) << "\n";
     auto row = [&](const std::string& label, const std::string& vA, const std::string& vB) {
         std::cout << "  " << th::dim() << std::left << std::setw(22) << label << th::reset()
                   << th::cyan() << std::setw(38) << vA << th::reset()
@@ -709,8 +731,8 @@ int cmdCompare(const std::vector<std::string>& args) {
     };
 
     std::cout << "  " << th::dim() << std::left << std::setw(22) << "METRIC"
-              << th::bold() << th::cyan() << std::setw(38) << cA.name
-              << th::accent() << cB.name << th::reset() << "\n";
+              << th::bold() << th::cyan() << std::setw(38) << lblA
+              << th::accent() << lblB << th::reset() << "\n";
     std::cout << "  " << th::hrule(92) << "\n";
     row("Layout",           cA.layoutName() + " (" + cA.category + ")", cB.layoutName() + " (" + cB.category + ")");
     row("Displacement",     fmt(cA.displacement() * 1e6, 0, " cc"),     fmt(cB.displacement() * 1e6, 0, " cc"));
@@ -730,229 +752,56 @@ int cmdCompare(const std::vector<std::string>& args) {
 }
 
 int cmdPlay(const std::vector<std::string>& args) {
-    std::string preset, cfgPath, micName = "exhaust";
-    std::vector<std::string> sets;
-    int outSr = 48000, os = 2;
-    double gainDb = 0.0;
+    std::string preset, cfgPath, tuneName;
+    CockpitOptions opt;
     for (size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
         auto next = [&]() -> std::string {
             if (i + 1 >= args.size()) throw std::runtime_error("missing value for " + a);
             return args[++i];
         };
-        if (a == "-m" || a == "--mic") micName = next();
-        else if (a == "--sr") outSr = parseIntArg(a, next());
-        else if (a == "--os") os = parseIntArg(a, next());
-        else if (a == "--gain-db") gainDb = parseDoubleArg(a, next());
+        if (a == "-m" || a == "--mic") opt.initialMic = next();
+        else if (a == "-t" || a == "--tune") tuneName = next();
+        else if (a == "--sr") opt.outSampleRate = parseIntArg(a, next());
+        else if (a == "--os") opt.oversample = parseIntArg(a, next());
+        else if (a == "--gain-db") opt.gainDb = parseDoubleArg(a, next());
         else if (a == "-c" || a == "--config") cfgPath = next();
-        else if (a == "--set") sets.push_back(next());
+        else if (a == "--set") opt.sets.push_back(next());
         else if (preset.empty() && a[0] != '-') preset = a;
         else throw std::runtime_error("unknown option: " + a);
     }
     if (preset.empty() && cfgPath.empty()) preset = "v8";
-    EngineConfig cfg; std::string err;
-    if (!loadEngine(preset, cfgPath, sets, cfg, err)) { th::printError(err); return 1; }
 
-    const double simRate = (double)(outSr * os);
-    EngineSim eng(cfg, simRate, 1, true);
-    eng.startRunning(cfg.idleRpm);
-    eng.setLoadMode(LoadMode::Free);
-    eng.setGear(0);
+    std::string basePreset, inlineTune;
+    splitPresetTune(preset, basePreset, inlineTune);
+    std::string chosenTune = !tuneName.empty() ? tuneName : (inlineTune.empty() ? "stock" : inlineTune);
 
-    auto mics = micNames();
-    size_t micIdx = 0;
-    for (size_t k = 0; k < mics.size(); ++k) if (mics[k] == micName) micIdx = k;
-    MicSpec mic;
-    makeMic(mics[micIdx], eng, mic);
-    Mixer mix;
-    mix.configure(eng.sources(), mic, simRate);
-    Decimator dec; dec.init(os);
-    MasterStage master;
-    master.configure(mics[micIdx], (double)outSr);
-
-    for (int i = 0; i < (int)(0.3 * simRate); ++i) {
-        eng.step();
-        double L, R; mix.process(eng.sourceSignals(), L, R);
-    }
-
-    std::mutex mtx;
-    double thrCmd = 0.0;
-    double blipTimer = 0.0;
-    bool ign = true, starter = false, clutchIn = false;
-    int gear = 0;
-    bool micDirty = false;
-    double vol = std::pow(10.0, gainDb / 20.0);
-    double curGainDb = gainDb;
-    Telemetry snap = eng.telemetry();
-
-    LiveAudioOut out;
-    if (!out.start(outSr, 512, [&](float* dst, int frames) {
-        std::lock_guard<std::mutex> lk(mtx);
-        if (micDirty) {
-            makeMic(mics[micIdx], eng, mic);
-            mix.configure(eng.sources(), mic, simRate);
-            master.configure(mics[micIdx], (double)outSr);
-            micDirty = false;
-        }
-        double effectiveThr = thrCmd;
-        if (blipTimer > 0.0) {
-            effectiveThr = std::max(effectiveThr, 0.78);
-            blipTimer = std::max(0.0, blipTimer - (double)frames / (double)outSr);
-        }
-        eng.setThrottle(effectiveThr);
-        eng.setIgnition(ign);
-        eng.setStarter(starter);
-        eng.setGear(gear);
-        eng.setLoadMode(gear == 0 ? LoadMode::Free : LoadMode::Vehicle);
-        eng.setClutch(clutchIn ? 0.0 : 1.0);
-        int written = 0;
-        while (written < frames) {
-            eng.step();
-            double L, R, oL, oR;
-            mix.process(eng.sourceSignals(), L, R);
-            if (dec.push(L, R, oL, oR)) {
-                master.processLive(oL, oR, vol, dst[written * 2], dst[written * 2 + 1]);
-                ++written;
-            }
-        }
-        snap = eng.telemetry();
-    }, err)) {
+    // Load base config (without tune) so live T-cycling swaps tunes cleanly on top of base config.
+    std::string err;
+    if (!loadEngine(basePreset, cfgPath, "", opt.sets, opt.initialConfig, err)) {
         th::printError(err);
         return 1;
     }
-
-    TermRaw raw;
-    CursorGuard cg;
-    gStop.store(false);
-
-    std::ostringstream sub;
-    sub << cfg.layoutName() << " · " << std::fixed << std::setprecision(0) << cfg.displacement() * 1e6
-        << " cc · redline " << cfg.redlineRpm << " rpm";
-    std::cout << th::banner("LIVE COCKPIT · " + cfg.name, sub.str());
-
-    const bool isTty = isatty(STDOUT_FILENO) != 0;
-    const int kPanelLines = 7;
-    bool drawnOnce = false;
-
-    while (!gStop.load()) {
-        char buf[16];
-        ssize_t nr = read(STDIN_FILENO, buf, sizeof(buf));
-        if (nr > 0) {
-            std::lock_guard<std::mutex> lk(mtx);
-            for (ssize_t k = 0; k < nr; ++k) {
-                char ch = buf[k];
-                if (ch == 27 && k + 2 < nr && buf[k + 1] == '[') {
-                    char code = buf[k + 2];
-                    if (code == 'A') thrCmd = clampd(thrCmd + 0.05, 0, 1);
-                    else if (code == 'B') thrCmd = clampd(thrCmd - 0.05, 0, 1);
-                    else if (code == 'C') gear = std::min(gear + 1, eng.numGears());
-                    else if (code == 'D') gear = std::max(gear - 1, 0);
-                    k += 2;
-                    continue;
-                }
-                if (ch == 'q' || ch == 3) { gStop.store(true); break; }
-                else if (ch == 'w' || ch == 'W') thrCmd = clampd(thrCmd + 0.05, 0, 1);
-                else if (ch == 's' || ch == 'S') thrCmd = clampd(thrCmd - 0.05, 0, 1);
-                else if (ch == 'r' || ch == 'R') blipTimer = 0.25;
-                else if (ch == ' ') { thrCmd = 0.0; blipTimer = 0.0; }
-                else if (ch >= '0' && ch <= '9') thrCmd = (double)(ch - '0') / 9.0;
-                else if (ch == 'e' || ch == 'E') gear = std::min(gear + 1, eng.numGears());
-                else if (ch == 'd' || ch == 'D') gear = std::max(gear - 1, 0);
-                else if (ch == 'c' || ch == 'C') clutchIn = !clutchIn;
-                else if (ch == 'i' || ch == 'I') ign = !ign;
-                else if (ch == 'k' || ch == 'K') starter = !starter;
-                else if (ch == 'm' || ch == 'M') { micIdx = (micIdx + 1) % mics.size(); micDirty = true; }
-                else if (ch == '+' || ch == '=') { curGainDb = clampd(curGainDb + 2.0, -24.0, 24.0); vol = std::pow(10.0, curGainDb / 20.0); }
-                else if (ch == '-' || ch == '_') { curGainDb = clampd(curGainDb - 2.0, -24.0, 24.0); vol = std::pow(10.0, curGainDb / 20.0); }
-            }
-        }
-
-        Telemetry t;
-        std::string curMic;
-        double curThr, dispGain;
-        bool curIgn, curCl, curSt;
-        {
-            std::lock_guard<std::mutex> lk(mtx);
-            t = snap; curMic = mics[micIdx]; curThr = t.throttle;
-            curIgn = ign; curCl = clutchIn; curSt = starter; dispGain = curGainDb;
-        }
-
-        if (isTty && drawnOnce) std::cout << "\x1b[" << kPanelLines << "A";
-        drawnOnce = true;
-
-        std::string gearStr = t.gear == 0 ? "N" : std::to_string(t.gear);
-        const char* rpmCol = t.limiter ? th::red() : (t.rpm > cfg.redlineRpm * 0.85 ? th::yellow() : th::bright());
-
-        std::cout << "  " << th::dim() << "TACH " << th::reset()
-                  << th::tachBar(t.rpm, cfg.redlineRpm, cfg.limiterRpm, 40) << "  "
-                  << th::bold() << rpmCol << std::setw(5) << std::fixed << std::setprecision(0) << t.rpm
-                  << " rpm" << th::reset()
-                  << (t.limiter ? (std::string(" ") + th::badgeErr("LIMITER")) : "           ") << "\x1b[K\n";
-
-        std::cout << "  " << th::dim() << "THR  " << th::reset()
-                  << th::bar(curThr, 22, th::cyan()) << " "
-                  << th::cyan() << std::setw(3) << std::setprecision(0) << curThr * 100.0 << "%" << th::reset()
-                  << "    " << th::dim() << "GEAR " << th::reset()
-                  << th::bold() << th::accent() << "[" << gearStr << "]" << th::reset()
-                  << (curCl ? (std::string(" ") + th::yellow() + "CLUTCH" + th::reset()) : "       ")
-                  << "  " << th::dim() << "SPD " << th::reset()
-                  << th::bright() << std::setw(5) << std::setprecision(1) << t.speedKmh << " km/h" << th::reset() << "\x1b[K\n";
-
-        std::cout << "  " << th::dim() << "TRQ  " << th::reset()
-                  << th::accent() << std::setw(6) << std::setprecision(1) << t.torque << " Nm" << th::reset()
-                  << "   " << th::dim() << "PWR " << th::reset()
-                  << th::cyan() << std::setw(6) << std::setprecision(1) << std::max(0.0, t.powerKw * 1.34102209) << " hp" << th::reset()
-                  << "   " << th::dim() << (cfg.boost.enabled() ? "BST " : "MAP ") << th::reset();
-        if (cfg.boost.enabled()) {
-            std::cout << (t.boostBar > 0.1 ? th::cyan() : th::dim())
-                      << std::showpos << std::setw(5) << std::setprecision(2) << t.boostBar << std::noshowpos << " bar" << th::reset();
-        } else {
-            std::cout << std::setw(5) << std::setprecision(1) << t.map / 1000.0 << " kPa";
-        }
-        std::cout << "   " << th::dim() << "SPK " << th::reset()
-                  << std::setw(4) << std::setprecision(1) << t.spark << "°"
-                  << "   " << th::dim() << "λ " << th::reset()
-                  << std::setprecision(2) << t.lambda << "\x1b[K\n";
-
-        std::cout << "  " << th::dim() << "MIC  " << th::reset()
-                  << th::yellow() << std::left << std::setw(8) << curMic << std::right << th::reset()
-                  << "  " << th::dim() << "GAIN " << th::reset()
-                  << std::showpos << std::setprecision(0) << std::setw(3) << dispGain << std::noshowpos << " dB"
-                  << "  " << th::dim() << "IGN " << th::reset()
-                  << (curIgn ? th::badgeOk("ON ") : th::badgeErr("OFF"))
-                  << " " << (curSt ? th::badgeWarn("CRANK") : "       ")
-                  << " " << th::dim() << "POPS " << th::reset()
-                  << (t.afterfires > 0 ? th::accent() : th::dim()) << t.afterfires << th::reset() << "\x1b[K\n";
-
-        std::cout << "  " << th::hrule(76) << "\x1b[K\n";
-        std::cout << "  " << th::dim() << "[w/s/↑↓]" << th::reset() << " thr  "
-                  << th::dim() << "[r]" << th::reset() << " blip  "
-                  << th::dim() << "[space]" << th::reset() << " 0%  "
-                  << th::dim() << "[0-9]" << th::reset() << " %  "
-                  << th::dim() << "[e/d/←→]" << th::reset() << " gear  "
-                  << th::dim() << "[c]" << th::reset() << " clutch\x1b[K\n";
-        std::cout << "  " << th::dim() << "[i]" << th::reset() << " ign  "
-                  << th::dim() << "[k]" << th::reset() << " starter  "
-                  << th::dim() << "[m]" << th::reset() << " mic  "
-                  << th::dim() << "[+/-]" << th::reset() << " vol  "
-                  << th::dim() << "[q]" << th::reset() << " quit\x1b[K\n" << std::flush;
-
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    // Validate tune up front so typos fail cleanly before opening audio
+    EngineConfig checkTune = opt.initialConfig;
+    if (!applyTune(checkTune, chosenTune, err)) {
+        th::printError(err);
+        return 1;
     }
-    out.stop();
-    std::cout << "\n";
-    return 0;
+    opt.initialTune = chosenTune;
+    opt.hasCustomConfig = !cfgPath.empty() || !opt.sets.empty();
+    return runLiveCockpit(opt);
 }
 
 int cmdSelftest() {
     std::cout << th::banner("Physics & Acoustics Selftest",
                             "testing all " + std::to_string(presets().size()) + " presets") << "\n";
     std::cout << th::dim()
-              << "  " << std::left << std::setw(12) << "PRESET" << std::setw(14) << "LAYOUT"
+              << "  " << std::left << std::setw(12) << "PRESET" << std::setw(16) << "LAYOUT"
               << std::setw(6) << "NET" << std::setw(9) << "PEAK NM" << std::setw(8) << "PEAK HP"
               << std::setw(12) << "IDLE(TGT)" << std::setw(9) << "HOLDSPL" << std::setw(9) << "EXH/INT"
               << std::setw(11) << "FIREORD" << "STATUS" << th::reset() << "\n";
-    std::cout << "  " << th::hrule(98) << "\n";
+    std::cout << "  " << th::hrule(100) << "\n";
 
     int failures = 0;
     for (auto& c : presets()) {
@@ -1004,7 +853,7 @@ int cmdSelftest() {
 
         std::cout << "  " << th::bold() << (c.isBike() ? th::yellow() : th::cyan())
                   << std::left << std::setw(12) << c.name << th::reset()
-                  << std::setw(14) << c.layoutName()
+                  << std::setw(16) << c.layoutName()
                   << (netOk ? th::green() : th::red()) << std::setw(6) << (netOk ? "OK" : "ERR") << th::reset()
                   << std::setw(9) << std::fixed << std::setprecision(1) << maxNm
                   << std::setw(8) << maxHp
@@ -1046,6 +895,7 @@ int main(int argc, char** argv) {
     try {
         if (cmd == "-h" || cmd == "--help" || cmd == "help") { printUsage(); return 0; }
         if (cmd == "presets" || cmd == "list") return cmdPresets();
+        if (cmd == "tunes" || cmd == "tune") return cmdTunes();
         if (cmd == "params") return cmdParams();
         if (cmd == "mics") return cmdMics();
         if (cmd == "scenarios") return cmdScenarios();

@@ -206,9 +206,9 @@ std::string firingTimeline(const EngineConfig& cfg, int width) {
             o << " ";
         }
     }
-    char cycLbl[16];
-    std::snprintf(cycLbl, sizeof cycLbl, "%-4.0f° ", cyc);
-    o << "\n  " << dim() << cycLbl << reset();
+    std::string cycStr = std::to_string((int)std::lround(cyc)) + "°";
+    int cycPad = std::max(1, 6 - utf8Cols(cycStr));
+    o << "\n  " << dim() << cycStr << std::string((size_t)cycPad, ' ') << reset();
     for (int i = 0; i < width; ++i) {
         if (cylAt[(size_t)i] > 0) o << bold() << cyan() << "◆" << reset();
         else if (i % seg == 0) o << dim() << "┼" << reset();
