@@ -6,6 +6,7 @@
 // are mass flows; with the mass-flow impedance Z = c / A one has p = Z * mdot for a single wave,
 // independent of gas density. Boundaries (junctions, open ends, volumes, orifices, valves)
 // read the incoming waves of the pipe ends attached to them and write the outgoing waves.
+#include <string>
 #include <vector>
 #include "core/dsp.hpp"
 #include "core/rng.hpp"
