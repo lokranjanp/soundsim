@@ -47,7 +47,7 @@ struct Cylinder {
 };
 
 struct Telemetry {
-    double time = 0, rpm = 0, throttle = 0, torque = 0, powerKw = 0, map = kP0, lambda = 1, spark = 0;
+    double time = 0, rpm = 0, throttle = 0, torque = 0, powerKw = 0, map = kP0, boostBar = 0, lambda = 1, spark = 0;
     double load = 0, imep = 0, peakPressure = 0, speedKmh = 0, clutch = 1, idleValve = 0;
     int gear = 0;
     bool limiter = false, running = false, fuelCut = false, starter = false;
@@ -151,6 +151,12 @@ private:
     double frictionTorqueBase_ = 0;
     double starterTorque_ = 0;
     int afterfireCount_ = 0, misfireCount_ = 0;
+
+    // forced induction
+    double turboSpeed_ = 0, boostBar_ = 0, chargeTemp_ = 310, scTorque_ = 0;
+    double prevThrForBov_ = 0, bovAmp_ = 0, bovTime_ = 0, bovDur_ = 0;
+    double boostWhinePhase_ = 0, boostWhinePhase2_ = 0;
+    Biquad bovBP_, turboAirBP_;
 
     // drivetrain
     LoadMode mode_ = LoadMode::Free;

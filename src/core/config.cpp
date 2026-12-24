@@ -183,6 +183,13 @@ const std::vector<ParamDef>& defs() {
         PD("sound.fin_ringing", "x", "Cooling-fin ringing amount (air cooled)", sound.finRinging, 1.0),
         PN("sound.cam_teeth", "Timing drive mesh orders (0=off)", sound.camTeeth),
         PN("sound.primary_teeth", "Primary gear mesh orders (0=off)", sound.primaryTeeth),
+
+        PD("boost.max_boost", "bar", "Peak gauge boost pressure (turbo / supercharger)", boost.maxBoostBar, 1.0),
+        PD("boost.spool_rpm", "rpm", "Turbo spool midpoint RPM", boost.spoolRpm, 1.0),
+        PD("boost.spool_tau", "s", "Turbo rotational lag time constant", boost.spoolTau, 1.0),
+        PD("boost.whistle_gain", "x", "Turbo spool whistle / supercharger whine level", boost.whistleGain, 1.0),
+        PD("boost.bov_flutter", "0..1", "Turbo lift-off sound: 0=clean BOV hiss, 1=surge flutter", boost.bovFlutter, 1.0),
+        PD("boost.intercooler_eff", "0..1", "Intercooler effectiveness (reduces charge heating)", boost.intercoolerEff, 1.0),
     };
     return d;
 }
@@ -222,6 +229,7 @@ std::vector<ParamInfo> paramList() {
     v.push_back({"exhaust.groups", "list", "Collector groups, cylinders joined with '+', e.g. 0+3,1+2"});
     v.push_back({"exhaust.header_lengths", "mm list", "Per-cylinder header length (unequal-length headers)"});
     v.push_back({"vehicle.gears", "list", "Gear ratios, e.g. 3.5,2.0,1.4,1.0"});
+    v.push_back({"boost.type", "none|turbo|supercharger", "Forced induction type"});
     for (auto& d : defs()) v.push_back({d.key, d.unit, d.help});
     return v;
 }
@@ -234,6 +242,14 @@ bool setParam(EngineConfig& c, const std::string& keyIn, const std::string& valu
     if (key == "category") {
         if (val != "car" && val != "bike") { err = "category must be car or bike"; return false; }
         c.category = val; return true;
+    }
+    if (key == "boost.type") {
+        std::string l; for (char ch : val) l += (char)std::tolower((unsigned char)ch);
+        if (l == "sc") l = "supercharger";
+        if (l != "none" && l != "turbo" && l != "supercharger") {
+            err = "boost.type must be none, turbo, or supercharger"; return false;
+        }
+        c.boost.type = l; return true;
     }
     if (key == "fire_angles") {
         std::vector<double> f; if (!parseList(val, f)) { err = "bad list for fire_angles"; return false; }
@@ -348,6 +364,12 @@ std::string describeConfig(const EngineConfig& c) {
     if (c.exhaust.mufflerChambers == 0) o << ", straight-through";
     else o << ", muffler " << c.exhaust.mufflerChambers << " chamber(s) " << c.exhaust.mufflerLength * 1e3 << "x" << c.exhaust.mufflerDia * 1e3 << " mm";
     o << "\n";
+    if (c.boost.enabled()) {
+        o << "  aspiration    : " << (c.boost.isTurbo() ? "turbocharged" : "supercharged")
+          << " (" << std::setprecision(2) << c.boost.maxBoostBar << " bar max";
+        if (c.boost.isTurbo()) o << ", spool ~" << std::setprecision(0) << c.boost.spoolRpm << " rpm, tau " << std::setprecision(2) << c.boost.spoolTau << " s";
+        o << ", IC eff " << std::setprecision(0) << c.boost.intercoolerEff * 100 << "%)\n";
+    }
     o << std::setprecision(0);
     o << "  speeds        : idle " << c.idleRpm << ", redline " << c.redlineRpm << ", limiter " << c.limiterRpm
       << (c.limiterSparkCut ? " (spark cut)" : " (fuel cut)") << " rpm\n";
@@ -356,6 +378,52 @@ std::string describeConfig(const EngineConfig& c) {
       << " Hz at redline (order " << n / 2.0 << ")\n";
     o << std::setprecision(3);
     o << "  inertia       : " << c.flywheelInertia << " kg m^2, recip mass " << c.recipMass << " kg/cyl\n";
+    return o.str();
+}
+
+std::string exportConfig(const EngineConfig& c) {
+    std::ostringstream o;
+    o << "# soundsim engine configuration\n";
+    o << "name = " << c.name << "\n";
+    o << "description = " << c.description << "\n";
+    o << "category = " << c.category << "\n\n";
+
+    o << "# Cylinder layout & firing order\n";
+    o << "fire_angles = ";
+    for (size_t i = 0; i < c.cylinders.size(); ++i) o << (i ? "," : "") << c.cylinders[i].fireAngle;
+    o << "\nbank_angles = ";
+    for (size_t i = 0; i < c.cylinders.size(); ++i) o << (i ? "," : "") << c.cylinders[i].bankAngle;
+    o << "\nbanks = ";
+    for (size_t i = 0; i < c.cylinders.size(); ++i) o << (i ? "," : "") << c.cylinders[i].bank;
+    o << "\n";
+    bool anyCustomHdr = false;
+    for (auto& cy : c.cylinders) if (cy.headerLength > 0) anyCustomHdr = true;
+    if (anyCustomHdr) {
+        o << "exhaust.header_lengths = ";
+        for (size_t i = 0; i < c.cylinders.size(); ++i) {
+            double L = c.cylinders[i].headerLength > 0 ? c.cylinders[i].headerLength : c.exhaust.headerLength;
+            o << (i ? "," : "") << L * 1e3;
+        }
+        o << "\n";
+    }
+    o << "exhaust.groups = ";
+    for (size_t g = 0; g < c.exhaust.groups.size(); ++g) {
+        if (g) o << ",";
+        for (size_t k = 0; k < c.exhaust.groups[g].size(); ++k) o << (k ? "+" : "") << c.exhaust.groups[g][k];
+    }
+    o << "\nvehicle.gears = ";
+    for (size_t i = 0; i < c.vehicle.gears.size(); ++i) o << (i ? "," : "") << c.vehicle.gears[i];
+    o << "\nboost.type = " << c.boost.type << "\n";
+
+    std::string prevGrp;
+    for (auto& d : defs()) {
+        std::string k = d.key;
+        std::string grp = k.find('.') == std::string::npos ? "core" : k.substr(0, k.find('.'));
+        if (grp != prevGrp) { o << "\n# " << grp << "\n"; prevGrp = grp; }
+        double v = d.get(c);
+        if (std::string(d.unit) == "bool") o << k << " = " << (v != 0 ? "true" : "false") << "\n";
+        else o << k << " = " << v << "\n";
+    }
     return o.str();
 }
 

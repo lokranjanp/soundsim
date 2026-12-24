@@ -29,7 +29,7 @@ struct Pipe {
 struct Junction { std::vector<PipeEnd> ends; double source = 0; /* injected mass flow kg/s */ };
 
 struct OpenEnd {
-    PipeEnd e; OnePoleLP refl; double mdot = 0, prevMdot = 0, radiated = 0;
+    PipeEnd e; OnePoleLP refl; double pBias = 0, mdot = 0, prevMdot = 0, radiated = 0;
 };
 
 struct Volume {

@@ -73,11 +73,11 @@ void AcousticNetwork::solveBoundaries() {
         double pj = (2.0 * sp + j.source) / sy;
         for (auto& e : j.ends) { Pipe& p = pipes[e.pipe]; p.out[e.end] = pj - p.inc[e.end]; }
     }
-    // radiating open ends
+    // radiating open ends (optional pBias supports pressurized boosted intake supply)
     for (auto& o : opens) {
         Pipe& p = pipes[o.e.pipe];
         double in = p.inc[o.e.end];
-        double r = -o.refl.process(in);
+        double r = o.pBias - o.refl.process(in);
         p.out[o.e.end] = r;
         o.prevMdot = o.mdot;
         o.mdot = (in - r) / p.Z;                          // mass flow leaving the pipe

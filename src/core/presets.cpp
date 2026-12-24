@@ -67,6 +67,25 @@ std::vector<EngineConfig> build() {
         c.vehicle.mass = 1250; c.vehicle.gears = {3.27, 2.13, 1.52, 1.15, 0.92, 0.74}; c.vehicle.finalDrive = 4.76; c.vehicle.clutchTorque = 300;
         v.push_back(c);
     }
+    {   // Turbocharged Inline-4 2.0 L (Evo / rally hot-hatch-like)
+        EngineConfig c = carBase();
+        c.name = "i4turbo"; c.description = "2.0 L turbo inline-4, 1.4 bar boost, BOV flutter, overrun pops (Evo / WRC-like)";
+        setCylinders(c, {0, 0, 0, 0}, {0, 540, 180, 360});
+        c.bore = 0.085; c.stroke = 0.088; c.conrod = 0.150; c.compression = 8.8;
+        c.valves = {2, 0.034, 0.0102, 10, 48, 2, 0.030, 0.0098, 48, 10, 0.62};
+        c.intake.plenumVolume = 0.0034; c.intake.runnerLength = 0.30; c.intake.runnerDia = 0.042;
+        c.intake.throttleDia = 0.064; c.intake.airboxVolume = 0.009; c.intake.snorkelLength = 0.30; c.intake.snorkelDia = 0.072;
+        c.exhaust.headerLength = 0.40; c.exhaust.headerDia = 0.042; c.exhaust.groups = {{0, 3}, {1, 2}};
+        c.exhaust.collectorLength = 0.25; c.exhaust.collectorDia = 0.056; c.exhaust.midLength = 1.6; c.exhaust.midDia = 0.070;
+        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.55; c.exhaust.mufflerDia = 0.125; c.exhaust.mufflerAbsorption = 0.42;
+        c.exhaust.tailLength = 0.35; c.exhaust.tailDia = 0.076; c.exhaust.popRate = 18;
+        c.boost = {"turbo", 1.40, 2900.0, 0.38, 1.15, 0.85, 0.74};
+        c.decelFuelCut = false; c.limiterSparkCut = true;
+        c.flywheelInertia = 0.13; c.recipMass = 0.45; c.idleRpm = 850; c.redlineRpm = 7200; c.limiterRpm = 7450;
+        c.burnDuration = 43;
+        c.vehicle.mass = 1420; c.vehicle.gears = {2.92, 1.95, 1.41, 1.03, 0.72}; c.vehicle.finalDrive = 4.53; c.vehicle.clutchTorque = 550;
+        v.push_back(c);
+    }
     {   // Boxer-4 2.5 L with unequal-length headers (Subaru EJ25-like rumble)
         EngineConfig c = carBase();
         c.name = "boxer4"; c.description = "2.5 L flat-4, unequal-length headers — the classic boxer rumble (Subaru EJ25-like)";
@@ -121,6 +140,25 @@ std::vector<EngineConfig> build() {
         c.vehicle.mass = 1600; c.vehicle.gears = {3.94, 2.37, 1.56, 1.16, 0.85, 0.67}; c.vehicle.finalDrive = 3.6; c.vehicle.clutchTorque = 450;
         v.push_back(c);
     }
+    {   // Twin-turbo 60-deg V6 3.0 L (VR30 / GT-like)
+        EngineConfig c = carBase();
+        c.name = "v6turbo"; c.description = "3.0 L twin-turbo 60-deg V6, 1.2 bar boost, dual exhaust (GT / VR30-like)";
+        setCylinders(c, {-30, 30, -30, 30, -30, 30}, {0, 120, 240, 360, 480, 600}, {0, 1, 0, 1, 0, 1});
+        c.bore = 0.086; c.stroke = 0.086; c.conrod = 0.148; c.compression = 9.5;
+        c.valves = {2, 0.034, 0.0100, 10, 48, 2, 0.029, 0.0095, 46, 10, 0.62};
+        c.intake.plenumVolume = 0.0044; c.intake.runnerLength = 0.36; c.intake.runnerDia = 0.040;
+        c.intake.throttleDia = 0.074; c.intake.airboxVolume = 0.011; c.intake.snorkelLength = 0.34; c.intake.snorkelDia = 0.078;
+        c.exhaust.headerLength = 0.40; c.exhaust.headerDia = 0.040; c.exhaust.groups = {{0, 2, 4}, {1, 3, 5}};
+        c.exhaust.collectorLength = 0.30; c.exhaust.collectorDia = 0.056; c.exhaust.dual = true; c.exhaust.crossover = true;
+        c.exhaust.crossoverDia = 0.056; c.exhaust.midLength = 1.5; c.exhaust.midDia = 0.060;
+        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.55; c.exhaust.mufflerDia = 0.125; c.exhaust.mufflerAbsorption = 0.42;
+        c.exhaust.tailLength = 0.35; c.exhaust.tailDia = 0.065; c.exhaust.popRate = 10;
+        c.boost = {"turbo", 1.20, 2500.0, 0.34, 1.0, 0.45, 0.76};
+        c.flywheelInertia = 0.16; c.recipMass = 0.46; c.idleRpm = 750; c.redlineRpm = 7000; c.limiterRpm = 7200;
+        c.burnDuration = 42;
+        c.vehicle.mass = 1620; c.vehicle.gears = {3.79, 2.32, 1.62, 1.27, 1.00, 0.79}; c.vehicle.finalDrive = 3.54; c.vehicle.clutchTorque = 700;
+        v.push_back(c);
+    }
     {   // Cross-plane V8 5.7 L pushrod (GM LS1-like)
         EngineConfig c = carBase();
         c.name = "v8"; c.description = "5.7 L cross-plane V8, OHV 16v, true dual exhaust + H-pipe (GM LS1-like burble)";
@@ -139,6 +177,25 @@ std::vector<EngineConfig> build() {
         c.burnDuration = 48; c.cyclicVariability = 0.06;
         c.vehicle.mass = 1550; c.vehicle.gears = {2.66, 1.78, 1.30, 1.0, 0.74, 0.50}; c.vehicle.finalDrive = 3.42; c.vehicle.clutchTorque = 650;
         c.sound.camTeeth = 0;
+        v.push_back(c);
+    }
+    {   // Supercharged Cross-plane V8 6.2 L (Hellcat / ZL1-like Roots blower)
+        EngineConfig c = carBase();
+        c.name = "v8sc"; c.description = "6.2 L supercharged cross-plane V8, 0.85 bar Roots blower whine, dual + H-pipe (Hellcat-like)";
+        setCylinders(c, {-45, 45, -45, 45, -45, 45, -45, 45}, {0, 270, 630, 540, 450, 360, 180, 90}, {0, 1, 0, 1, 0, 1, 0, 1});
+        c.bore = 0.1039; c.stroke = 0.0909; c.conrod = 0.155; c.compression = 9.5;
+        c.valves = {1, 0.0540, 0.0138, 18, 56, 1, 0.0419, 0.0135, 58, 16, 0.61};
+        c.intake.plenumVolume = 0.0062; c.intake.runnerLength = 0.34; c.intake.runnerDia = 0.048;
+        c.intake.throttleDia = 0.092; c.intake.airboxVolume = 0.014; c.intake.snorkelLength = 0.35; c.intake.snorkelDia = 0.100;
+        c.exhaust.headerLength = 0.65; c.exhaust.headerDia = 0.046; c.exhaust.groups = {{0, 2, 4, 6}, {1, 3, 5, 7}};
+        c.exhaust.collectorLength = 0.25; c.exhaust.collectorDia = 0.068; c.exhaust.dual = true; c.exhaust.crossover = true;
+        c.exhaust.crossoverDia = 0.065; c.exhaust.midLength = 1.4; c.exhaust.midDia = 0.070;
+        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.48; c.exhaust.mufflerDia = 0.130; c.exhaust.mufflerAbsorption = 0.25;
+        c.exhaust.tailLength = 0.55; c.exhaust.tailDia = 0.076;
+        c.boost = {"supercharger", 0.85, 2000.0, 0.05, 1.35, 0.0, 0.68};
+        c.flywheelInertia = 0.25; c.recipMass = 0.66; c.idleRpm = 680; c.redlineRpm = 6400; c.limiterRpm = 6600;
+        c.burnDuration = 47; c.cyclicVariability = 0.055;
+        c.vehicle.mass = 1950; c.vehicle.gears = {2.97, 2.10, 1.46, 1.00, 0.74, 0.50}; c.vehicle.finalDrive = 3.70; c.vehicle.clutchTorque = 1050;
         v.push_back(c);
     }
     {   // Flat-plane V8 4.5 L (Ferrari 458-like)
@@ -409,7 +466,7 @@ bool getPreset(const std::string& name, EngineConfig& out) {
         {"inline3", "i3"}, {"inline4", "i4"}, {"crossplane", "v8"},
         {"flatplane", "v8flat"}, {"thumper", "thumper500"}, {"single", "thumper500"}, {"harley", "vtwin45"},
         {"ducati", "ltwin"}, {"boxer", "boxer4"}, {"triple", "i3bike"}, {"superbike", "i4bike"}, {"r1", "i4cp"},
-        {"panigale", "v4bike"},
+        {"panigale", "v4bike"}, {"turbo", "i4turbo"}, {"evo", "i4turbo"}, {"hellcat", "v8sc"}, {"supercharged", "v8sc"},
     };
     for (auto& a : alias) if (name == a.first) return getPreset(a.second, out);
     return false;

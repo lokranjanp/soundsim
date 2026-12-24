@@ -67,11 +67,25 @@ struct SoundSpec {
     int primaryTeeth = 0;                   // straight-cut primary gear whine (bikes), 0 = off
 };
 
+struct BoostSpec {
+    std::string type = "none";              // "none", "turbo", "supercharger"
+    double maxBoostBar = 0.0;               // target gauge boost (bar)
+    double spoolRpm = 2800.0;               // turbo spool midpoint RPM
+    double spoolTau = 0.42;                 // turbo spool lag (s)
+    double whistleGain = 1.0;               // turbo whistle / supercharger whine level
+    double bovFlutter = 0.55;               // 0 = clean BOV hiss .. 1 = rally surge flutter
+    double intercoolerEff = 0.72;           // intercooler effectiveness (0..0.95)
+    bool enabled() const { return type != "none" && maxBoostBar > 0.01; }
+    bool isTurbo() const { return type == "turbo" && maxBoostBar > 0.01; }
+    bool isSupercharger() const { return type == "supercharger" && maxBoostBar > 0.01; }
+};
+
 struct EngineConfig {
     std::string name, description, category = "car";
     std::vector<CylinderSpec> cylinders;
     double bore = 0.086, stroke = 0.086, conrod = 0.14, compression = 10.5;
     ValveSpec valves; IntakeSpec intake; ExhaustSpec exhaust; VehicleSpec vehicle; SoundSpec sound;
+    BoostSpec boost;
     double flywheelInertia = 0.15;          // kg m^2 (crank + flywheel + clutch)
     double recipMass = 0.45;                // kg per cylinder (piston, pin, rings, small end)
     bool airCooled = false, carbureted = false, decelFuelCut = true, limiterSparkCut = false;
@@ -104,6 +118,7 @@ std::string getParam(const EngineConfig& c, const std::string& key);
 bool loadConfigFile(const std::string& path, EngineConfig& c, std::string& err);
 
 std::string describeConfig(const EngineConfig& c);
+std::string exportConfig(const EngineConfig& c);
 std::vector<double> firingIntervals(const EngineConfig& c);
 
 // Helper used by presets: assigns cylinders from bank angles and firing angles.

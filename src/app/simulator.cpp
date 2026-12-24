@@ -2,6 +2,7 @@
 #include "cli/theme.hpp"
 #include "core/dsp.hpp"
 #include "core/constants.hpp"
+#include "sim/environment.hpp"
 #include <chrono>
 #include <cmath>
 #include <fstream>
@@ -41,6 +42,11 @@ RenderResult renderScenario(const EngineConfig& cfgIn, const Scenario& sc, const
 
     Decimator dec;
     dec.init(os);
+    Environment env;
+    if (!env.configure(opt.envName, (double)opt.outSampleRate)) {
+        res.error = "unknown environment '" + opt.envName + "' (try: open, garage, tunnel)";
+        return res;
+    }
     OnePoleHP dcL, dcR;
     dcL.setCutoff(12.0, (double)opt.outSampleRate);
     dcR.setCutoff(12.0, (double)opt.outSampleRate);
@@ -52,7 +58,7 @@ RenderResult renderScenario(const EngineConfig& cfgIn, const Scenario& sc, const
     if (!opt.telemetryCsv.empty()) {
         csv.open(opt.telemetryCsv);
         if (!csv) { res.error = "cannot write telemetry csv: " + opt.telemetryCsv; return res; }
-        csv << "time,rpm,throttle,torque_nm,power_kw,map_kpa,lambda,spark_deg,load,imep_bar,peak_p_bar,speed_kmh,gear,clutch,limiter,fuel_cut,afterfires,misfires\n";
+        csv << "time,rpm,throttle,torque_nm,power_kw,map_kpa,boost_bar,lambda,spark_deg,load,imep_bar,peak_p_bar,speed_kmh,gear,clutch,limiter,fuel_cut,afterfires,misfires\n";
     }
 
     const long long prerollSamples = (long long)std::llround(sc.preroll * simRate);
@@ -84,10 +90,12 @@ RenderResult renderScenario(const EngineConfig& cfgIn, const Scenario& sc, const
         if (i >= prerollSamples && emit) {
             oL = dcL.process(oL);
             oR = dcR.process(oR);
-            res.audio.push_back((float)oL);
-            res.audio.push_back((float)oR);
-            peakPa = std::max(peakPa, std::max(std::fabs(oL), std::fabs(oR)));
-            sumSq += 0.5 * (oL * oL + oR * oR);
+            double eL = oL, eR = oR;
+            env.process(oL, oR, eL, eR);
+            res.audio.push_back((float)eL);
+            res.audio.push_back((float)eR);
+            peakPa = std::max(peakPa, std::max(std::fabs(eL), std::fabs(eR)));
+            sumSq += 0.5 * (eL * eL + eR * eR);
             ++outCount;
 
             double r = eng.rpm();
@@ -101,7 +109,8 @@ RenderResult renderScenario(const EngineConfig& cfgIn, const Scenario& sc, const
                     << std::setprecision(2) << tl.torque << ","
                     << tl.powerKw << ","
                     << tl.map / 1000.0 << ","
-                    << std::setprecision(3) << tl.lambda << ","
+                    << std::setprecision(3) << tl.boostBar << ","
+                    << tl.lambda << ","
                     << std::setprecision(1) << tl.spark << ","
                     << std::setprecision(3) << tl.load << ","
                     << std::setprecision(2) << tl.imep / 1e5 << ","
@@ -203,8 +212,9 @@ std::vector<DynoPoint> runDynoSweep(const EngineConfig& cfgIn, double fromRpm, d
 
     for (double r = fromRpm; r <= toRpm + 1.0; r += stepRpm) {
         eng.setDynoRpm(r);
-        // Settle for at least 6 engine cycles (and >= 0.25 s)
-        int settleSteps = (int)std::max(0.25 * simRate, 6.0 * (120.0 / r) * simRate);
+        // Settle longer on turbo engines so spool reaches steady state
+        double minSettle = cfg.boost.isTurbo() ? std::max(0.45, cfg.boost.spoolTau * 2.6) : 0.25;
+        int settleSteps = (int)std::max(minSettle * simRate, 6.0 * (120.0 / r) * simRate);
         for (int i = 0; i < settleSteps; ++i) eng.step();
         eng.dyno().reset();
         int measSteps = (int)std::max(0.20 * simRate, 6.0 * (120.0 / r) * simRate);
@@ -223,6 +233,7 @@ std::vector<DynoPoint> runDynoSweep(const EngineConfig& cfgIn, double fromRpm, d
         dp.vePct = 100.0 * airPerCyl / (rhoRef * (Vd / cfg.numCylinders()));
         dp.sparkDeg = tl.spark;
         dp.lambda = tl.lambda;
+        dp.boostBar = tl.boostBar;
         pts.push_back(dp);
     }
     return pts;
