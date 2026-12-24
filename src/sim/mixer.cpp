@@ -101,4 +101,69 @@ void Mixer::process(const std::vector<double>& src, double& L, double& R) {
     L = out[0]; R = out[1];
 }
 
+void MasterStage::configure(const std::string& micName, double sr) {
+    const double sec[4] = {0.0297, 0.0371, 0.0411, 0.0437};
+    for (int i = 0; i < 4; ++i) {
+        fdnLen_[i] = sec[i] * sr;
+        fdn_[i].init(fdnLen_[i] + 8);
+        fdnLp_[i].setCutoff(2600.0, sr);
+    }
+    dcL_.setCutoff(14.0, sr);
+    dcR_.setCutoff(14.0, sr);
+    boomL_.setBandpass(95.0, 0.9, sr);
+    boomR_.setBandpass(95.0, 0.9, sr);
+    cabinBoom_ = (micName == "cabin");
+    if (micName == "cabin") wet_ = 0.03;
+    else if (micName == "engine" || micName == "rider") wet_ = 0.05;
+    else wet_ = 0.08;
+    reset();
+}
+
+void MasterStage::reset() {
+    for (int i = 0; i < 4; ++i) { fdn_[i].clear(); fdnLp_[i].s = 0; }
+    dcL_.lp.s = dcR_.lp.s = 0;
+    boomL_.reset(); boomR_.reset();
+    env_ = 0.0; agcGain_ = 0.04;
+}
+
+double MasterStage::softLimit(double x) {
+    const double a = std::fabs(x);
+    if (a <= 0.62) return x;
+    const double y = 0.62 + 0.36 * std::tanh((a - 0.62) / 0.36);
+    return x < 0 ? -y : y;
+}
+
+void MasterStage::processSpace(double inL, double inR, double& outL, double& outR) {
+    double L = inL, R = inR;
+    if (cabinBoom_) {
+        L += 0.65 * boomL_.process(L);
+        R += 0.65 * boomR_.process(R);
+    }
+    double f[4], sum = 0.0;
+    for (int i = 0; i < 4; ++i) {
+        f[i] = fdnLp_[i].process(fdn_[i].read(fdnLen_[i])) * 0.76;
+        sum += f[i];
+    }
+    for (int i = 0; i < 4; ++i) {
+        fdn_[i].push((i & 1 ? R : L) * 0.5 + f[i] - 0.5 * sum);
+    }
+    L += wet_ * (f[0] + f[2] - f[3]) * 1.25;
+    R += wet_ * (f[1] + f[3] - f[2]) * 1.25;
+    outL = dcL_.process(L);
+    outR = dcR_.process(R);
+}
+
+void MasterStage::processLive(double inL, double inR, double vol, float& outL, float& outR) {
+    double L, R;
+    processSpace(inL, inR, L, R);
+    // Gentle recorder-style automatic level riding: idle stays rich, WOT never clips.
+    const double pk = 0.5 * (L * L + R * R);
+    env_ += (pk > env_ ? 0.0012 : 0.00012) * (pk - env_);
+    const double rms = std::sqrt(env_) + 0.02;
+    const double target = 0.28 * std::pow(rms, -0.68);
+    agcGain_ += 0.0025 * (clampd(target, 0.003, 0.90) - agcGain_);
+    outL = (float)softLimit(L * agcGain_ * vol);
+    outR = (float)softLimit(R * agcGain_ * vol);
+}
+
 } // namespace ss

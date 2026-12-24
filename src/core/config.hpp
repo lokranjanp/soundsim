@@ -48,6 +48,9 @@ struct ExhaustSpec {
     double tailLength = 0.4, tailDia = 0.055;
     double headerTemp = 900, tailTemp = 600;
     double popRate = 0;                     // 1/s afterfire hazard for unburnt fuel in the exhaust
+    double rasp = 0.9;                      // nonlinear wave steepening (0 = smooth .. 1.5 = race rasp)
+    double crackle = 0.0;                   // 0..1 overrun crackle-tune late ignition bangs
+    double valveTurbulence = 1.0;           // turbulent blowdown roughness at exhaust valve
 };
 
 struct VehicleSpec {
@@ -89,6 +92,7 @@ struct EngineConfig {
     double flywheelInertia = 0.15;          // kg m^2 (crank + flywheel + clutch)
     double recipMass = 0.45;                // kg per cylinder (piston, pin, rings, small end)
     bool airCooled = false, carbureted = false, decelFuelCut = true, limiterSparkCut = false;
+    bool twoStroke = false, rotary = false;
     double idleRpm = 800, redlineRpm = 6500, limiterRpm = 6700;
     double burnDuration = 45;               // deg 0-100% burn at 3000 rpm, stoich, low residual
     double cyclicVariability = 0.05;        // sigma of cycle-to-cycle burn variation
@@ -97,15 +101,23 @@ struct EngineConfig {
     double knockCR = 0;                     // 0 = auto
 
     int numCylinders() const { return (int)cylinders.size(); }
+    double cycleDegrees() const { return twoStroke ? 360.0 : (rotary ? 1080.0 : 720.0); }
+    double firingOrder() const {
+        if (twoStroke) return (double)numCylinders();
+        if (rotary) return (double)numCylinders() / 3.0;
+        return (double)numCylinders() / 2.0;
+    }
     double pistonArea() const;
-    double displacement() const;            // m^3 total
+    double displacement() const;            // m^3 total (rotary uses standard 2-chamber-per-rotor convention)
     bool isBike() const { return category == "bike"; }
     std::string layoutName() const;
 };
 
-// Presets
+// Presets & one-word tuning bundles (granular --set overrides still apply on top)
 const std::vector<EngineConfig>& presets();
 bool getPreset(const std::string& name, EngineConfig& out);
+std::vector<std::pair<std::string, std::string>> tuneList();
+bool applyTune(EngineConfig& c, const std::string& tuneName, std::string& err);
 
 // Derive crank pins, defaults and sanity checks. Returns empty string when OK.
 std::string finalizeConfig(EngineConfig& c);

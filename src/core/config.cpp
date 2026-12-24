@@ -10,16 +10,20 @@
 namespace ss {
 
 double EngineConfig::pistonArea() const { return kPi * bore * bore / 4.0; }
-double EngineConfig::displacement() const { return pistonArea() * stroke * cylinders.size(); }
+double EngineConfig::displacement() const {
+    double raw = pistonArea() * stroke * cylinders.size();
+    return rotary ? raw / 3.0 : raw;
+}
 
 std::string EngineConfig::layoutName() const {
+    if (rotary) return std::to_string(std::max(1, numCylinders() / 3)) + "-rotor Wankel";
     int n = numCylinders();
     std::set<int> banks;
     double maxDiff = 0;
     for (auto& c : cylinders) banks.insert(c.bank);
     for (auto& a : cylinders) for (auto& b : cylinders) maxDiff = std::max(maxDiff, std::fabs(a.bankAngle - b.bankAngle));
     std::string s;
-    if (n == 1) s = "single";
+    if (n == 1) s = twoStroke ? "2-stroke 1cyl" : "single";
     else if (banks.size() <= 1) s = (n == 2 ? "parallel-twin" : "inline-" + std::to_string(n));
     else if (std::fabs(maxDiff - 180) < 1) s = "boxer-" + std::to_string(n);
     else {
@@ -28,28 +32,36 @@ std::string EngineConfig::layoutName() const {
         else std::snprintf(buf, sizeof buf, "%g-deg V%d", maxDiff, n);
         s = buf;
     }
+    if (twoStroke && n > 1) s += " 2T";
     return s;
 }
 
 void setCylinders(EngineConfig& c, const std::vector<double>& bankAngles,
                   const std::vector<double>& fireAngles, const std::vector<int>& banks) {
     c.cylinders.clear();
+    const double cyc = c.cycleDegrees();
     for (size_t i = 0; i < fireAngles.size(); ++i) {
         CylinderSpec s;
         s.bankAngle = i < bankAngles.size() ? bankAngles[i] : 0;
-        s.fireAngle = wrap720(fireAngles[i]);
+        double f = std::fmod(fireAngles[i], cyc);
+        s.fireAngle = f < 0 ? f + cyc : f;
         s.bank = i < banks.size() ? banks[i] : 0;
         c.cylinders.push_back(s);
     }
 }
 
 std::vector<double> firingIntervals(const EngineConfig& c) {
+    const double cyc = c.cycleDegrees();
     std::vector<double> a;
-    for (auto& cy : c.cylinders) a.push_back(cy.fireAngle);
+    for (auto& cy : c.cylinders) {
+        double f = std::fmod(cy.fireAngle, cyc);
+        if (f < 0) f += cyc;
+        a.push_back(f);
+    }
     std::sort(a.begin(), a.end());
     std::vector<double> out;
     for (size_t i = 0; i < a.size(); ++i) {
-        double next = (i + 1 < a.size()) ? a[i + 1] : a[0] + 720.0;
+        double next = (i + 1 < a.size()) ? a[i + 1] : a[0] + cyc;
         out.push_back(next - a[i]);
     }
     return out;
@@ -58,12 +70,14 @@ std::vector<double> firingIntervals(const EngineConfig& c) {
 std::string finalizeConfig(EngineConfig& c) {
     std::ostringstream err;
     const int n = c.numCylinders();
+    const double cyc = c.cycleDegrees();
     if (n < 1 || n > 16) return "cylinder count must be 1..16";
     if (c.bore <= 0.01 || c.stroke <= 0.01) return "bore/stroke too small";
     if (c.conrod < c.stroke * 0.8) c.conrod = c.stroke * 1.7;
     if (c.compression < 4 || c.compression > 20) return "compression ratio out of range (4..20)";
     for (auto& cy : c.cylinders) {
-        cy.fireAngle = wrap720(cy.fireAngle);
+        double f = std::fmod(cy.fireAngle, cyc);
+        cy.fireAngle = f < 0 ? f + cyc : f;
         double tdc = wrap360(cy.fireAngle);
         cy.crankPin = wrap360(cy.bankAngle - tdc);
     }
@@ -122,6 +136,8 @@ const std::vector<ParamDef>& defs() {
         PD("recip_mass", "kg", "Reciprocating mass per cylinder", recipMass, 1.0),
         PB("air_cooled", "Air cooled (hotter walls, finned ringing structure)", airCooled),
         PB("carbureted", "Carburettor: linear slide throttle, slow idle control", carbureted),
+        PB("two_stroke", "Two-stroke cycle (360 deg, crankcase pumping + expansion chamber)", twoStroke),
+        PB("rotary", "Wankel rotary cycle (1080 deg eccentric shaft, 3 faces per rotor)", rotary),
         PB("dfco", "Decel fuel cut-off on closed throttle overrun", decelFuelCut),
         PB("limiter_spark_cut", "Rev limiter cuts spark (fuel keeps flowing -> pops) instead of fuel", limiterSparkCut),
         PD("burn_duration", "deg", "0-100% burn duration at 3000 rpm", burnDuration, 1.0),
@@ -169,6 +185,9 @@ const std::vector<ParamDef>& defs() {
         PD("exhaust.header_temp", "K", "Gas temperature in headers", exhaust.headerTemp, 1.0),
         PD("exhaust.tail_temp", "K", "Gas temperature at the tailpipe", exhaust.tailTemp, 1.0),
         PD("exhaust.pop_rate", "1/s", "Afterfire tendency of unburnt fuel in the exhaust", exhaust.popRate, 1.0),
+        PD("exhaust.rasp", "0..1.6", "Nonlinear finite-amplitude wave steepening (exhaust rasp)", exhaust.rasp, 1.0),
+        PD("exhaust.crackle", "0..1", "Overrun crackle-tune late ignition pops/bangs", exhaust.crackle, 1.0),
+        PD("exhaust.turbulence", "0..2", "Exhaust valve blowdown turbulence grit", exhaust.valveTurbulence, 1.0),
 
         PD("vehicle.mass", "kg", "Vehicle mass incl. driver", vehicle.mass, 1.0),
         PD("vehicle.final_drive", "ratio", "Final drive (incl. bike primary)", vehicle.finalDrive, 1.0),
@@ -374,8 +393,9 @@ std::string describeConfig(const EngineConfig& c) {
     o << "  speeds        : idle " << c.idleRpm << ", redline " << c.redlineRpm << ", limiter " << c.limiterRpm
       << (c.limiterSparkCut ? " (spark cut)" : " (fuel cut)") << " rpm\n";
     o << std::setprecision(1);
-    o << "  firing freq   : " << c.idleRpm / 60.0 * n / 2.0 << " Hz at idle, " << c.redlineRpm / 60.0 * n / 2.0
-      << " Hz at redline (order " << n / 2.0 << ")\n";
+    double fo = c.firingOrder();
+    o << "  firing freq   : " << c.idleRpm / 60.0 * fo << " Hz at idle, " << c.redlineRpm / 60.0 * fo
+      << " Hz at redline (order " << fo << ")\n";
     o << std::setprecision(3);
     o << "  inertia       : " << c.flywheelInertia << " kg m^2, recip mass " << c.recipMass << " kg/cyl\n";
     return o.str();
@@ -425,6 +445,90 @@ std::string exportConfig(const EngineConfig& c) {
         else o << k << " = " << v << "\n";
     }
     return o.str();
+}
+
+std::vector<std::pair<std::string, std::string>> tuneList() {
+    return {
+        {"stock",        "Factory preset configuration as designed"},
+        {"sport",        "Freer-flowing 1-chamber sport exhaust, sharper rasp & subtle overrun crackle"},
+        {"straight",     "Straight-piped (0 muffler chambers), maximum rasp & sharp pops"},
+        {"track",        "High-CR (+1.0), light flywheel (-25%), quickshifter, sport pipe & spark-cut limiter"},
+        {"crackle",      "Aggressive overrun pop-and-bang tune (DFCO off, crackle ignition, spark-cut)"},
+        {"quiet",        "Refined 2-chamber high-absorption touring exhaust with smooth tone"},
+        {"turbo",        "Bolt-on 1.1 bar turbocharger with BOV surge flutter (auto-lowers CR for boost)"},
+        {"supercharged", "Bolt-on 0.75 bar Roots supercharger with rotor whine"},
+    };
+}
+
+bool applyTune(EngineConfig& c, const std::string& tuneName, std::string& err) {
+    std::string t;
+    for (char ch : tuneName) t += (char)std::tolower((unsigned char)ch);
+    if (t.empty() || t == "stock") return true;
+    if (t == "sport") {
+        c.exhaust.mufflerChambers = std::min(c.exhaust.mufflerChambers, 1);
+        c.exhaust.mufflerAbsorption = std::min(c.exhaust.mufflerAbsorption, 0.30);
+        c.exhaust.rasp = std::max(c.exhaust.rasp, 1.15);
+        c.exhaust.crackle = std::max(c.exhaust.crackle, 0.35);
+        c.exhaust.popRate = std::max(c.exhaust.popRate, 12.0);
+        return true;
+    }
+    if (t == "straight" || t == "open") {
+        c.exhaust.mufflerChambers = 0;
+        c.exhaust.rasp = std::max(c.exhaust.rasp, 1.35);
+        c.exhaust.crackle = std::max(c.exhaust.crackle, 0.50);
+        c.exhaust.popRate = std::max(c.exhaust.popRate, 20.0);
+        c.exhaust.valveTurbulence = std::max(c.exhaust.valveTurbulence, 1.25);
+        return true;
+    }
+    if (t == "track" || t == "race") {
+        c.compression = std::min(14.5, c.compression + (c.boost.enabled() ? 0.3 : 1.0));
+        c.flywheelInertia *= 0.75;
+        c.exhaust.mufflerChambers = std::min(c.exhaust.mufflerChambers, 1);
+        c.exhaust.mufflerAbsorption = std::min(c.exhaust.mufflerAbsorption, 0.25);
+        c.exhaust.rasp = std::max(c.exhaust.rasp, 1.30);
+        c.exhaust.crackle = std::max(c.exhaust.crackle, 0.55);
+        c.exhaust.popRate = std::max(c.exhaust.popRate, 18.0);
+        c.limiterSparkCut = true;
+        c.vehicle.quickshifter = true;
+        return true;
+    }
+    if (t == "crackle" || t == "pops") {
+        c.decelFuelCut = false;
+        c.limiterSparkCut = true;
+        c.exhaust.crackle = 0.90;
+        c.exhaust.popRate = std::max(c.exhaust.popRate, 32.0);
+        c.exhaust.mufflerChambers = std::min(c.exhaust.mufflerChambers, 1);
+        c.exhaust.mufflerAbsorption = std::min(c.exhaust.mufflerAbsorption, 0.32);
+        c.exhaust.rasp = std::max(c.exhaust.rasp, 1.15);
+        return true;
+    }
+    if (t == "quiet" || t == "touring") {
+        c.exhaust.mufflerChambers = 2;
+        c.exhaust.mufflerLength = std::max(c.exhaust.mufflerLength, 0.70);
+        c.exhaust.mufflerDia = std::max(c.exhaust.mufflerDia, 0.130);
+        c.exhaust.mufflerAbsorption = 0.52;
+        c.exhaust.rasp = 0.55;
+        c.exhaust.crackle = 0.0;
+        c.exhaust.popRate = 0.0;
+        return true;
+    }
+    if (t == "turbo") {
+        c.compression = std::min(c.compression, 9.0);
+        c.boost = {"turbo", 1.10, std::max(2200.0, c.redlineRpm * 0.40), 0.38, 1.15, 0.75, 0.74};
+        c.exhaust.crackle = std::max(c.exhaust.crackle, 0.50);
+        c.exhaust.popRate = std::max(c.exhaust.popRate, 16.0);
+        c.limiterSparkCut = true;
+        c.vehicle.clutchTorque *= 1.6;
+        return true;
+    }
+    if (t == "supercharged" || t == "sc") {
+        c.compression = std::min(c.compression, 9.6);
+        c.boost = {"supercharger", 0.75, 2000.0, 0.05, 1.30, 0.0, 0.68};
+        c.vehicle.clutchTorque *= 1.5;
+        return true;
+    }
+    err = "unknown tune '" + tuneName + "' (try: stock, sport, straight, track, crackle, quiet, turbo, supercharged)";
+    return false;
 }
 
 } // namespace ss

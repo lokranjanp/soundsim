@@ -26,7 +26,6 @@
 #include "io/audio_out.hpp"
 #include "io/wav.hpp"
 #include "sim/engine.hpp"
-#include "sim/environment.hpp"
 #include "sim/mixer.hpp"
 
 using namespace ss;
@@ -126,7 +125,7 @@ void printUsage() {
     cmdRow("selftest",                     "Verify physics, idle stability & acoustics across presets");
 
     std::cout << "\n" << th::section("Global & Config Options", 78) << "\n";
-    optRow("--color / --no-color",     "Force ANSI colors on or off (auto-detects TTY & NO_COLOR)");
+    optRow("--color / --no-color",     "Force ANSI colors on or off (auto-detects TTY)");
     optRow("-c, --config <file>",      "Load key=value engine config file (supports `base = <preset>`)");
     optRow("--set <key=value>",        "Override any parameter (repeatable; see `soundsim params`)");
 
@@ -137,7 +136,6 @@ void printUsage() {
     optRow("-d, --duration <sec>",     "Override scenario duration");
     optRow("--preroll <sec>",          "Override preroll settle time");
     optRow("-m, --mic <name>",         "Mic position: exhaust, engine, cabin, rider, passby, far (default: exhaust)");
-    optRow("--env <name>",             "Acoustic space: open (default), garage, tunnel");
     optRow("--sr <hz> / --os <n>",     "Output sample rate (48000) & physics oversampling factor (2 -> 96 kHz)");
     optRow("--seed <n>",               "RNG seed for reproducible cyclic variation & pops (default: 1)");
     optRow("--<src>-gain <x>",         "Mix trim: --exhaust-gain, --intake-gain, --body-gain, --mech-gain");
@@ -153,12 +151,12 @@ void printUsage() {
     optRow("--no-chart",               "Hide terminal Torque/HP curve chart");
 
     std::cout << "\n" << th::section("Examples", 78) << "\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render v8 -s rev --env tunnel --analyze --play\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render i4turbo -s rev --analyze --play\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render thumper500 -s overrun -m engine --env garage --play\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render v8 -s rev --analyze --play\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render i5turbo -s rev --analyze --play\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render thumper500 -s overrun -m engine --play\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render 2t250 -s rev --play\n";
     std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim compare v8 v8sc\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim dyno -c examples/screamer_v10.cfg --step 500\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim play thumper500\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim play\n";
 }
 
 bool loadEngine(const std::string& presetOrEmpty, const std::string& cfgPath,
@@ -221,8 +219,9 @@ int cmdPresets() {
 
     std::cout << th::dim() << "  Aliases: " << th::reset()
               << "inline3→i3 · inline4→i4 · crossplane→v8 · flatplane→v8flat · turbo/evo→i4turbo\n"
-              << "           hellcat/supercharged→v8sc · thumper/single→thumper500 · harley→vtwin45\n"
-              << "           ducati→ltwin · boxer→boxer4 · triple→i3bike · superbike→i4bike · r1→i4cp · panigale→v4bike\n";
+              << "           quattro/i5→i5turbo · porsche/911→flat6 · 2jz/supra/i6→i6turbo · rx7/13b/wankel→rotary\n"
+              << "           hellcat/supercharged→v8sc · thumper/single→thumper500 · 2stroke/dirtbike→2t250\n"
+              << "           harley→vtwin45 · ducati→ltwin · boxer→boxer4 · triple→i3bike · superbike→i4bike · r1→i4cp · panigale→v4bike\n";
     return 0;
 }
 
@@ -389,7 +388,6 @@ int cmdRender(const std::vector<std::string>& args) {
         else if (a == "-d" || a == "--duration") durOverride = parseDoubleArg(a, next());
         else if (a == "--preroll") prerollOverride = parseDoubleArg(a, next());
         else if (a == "-m" || a == "--mic") opt.micName = next();
-        else if (a == "--env") opt.envName = next();
         else if (a == "--sr") opt.outSampleRate = parseIntArg(a, next());
         else if (a == "--os") opt.oversample = parseIntArg(a, next());
         else if (a == "--seed") opt.seed = parseU64Arg(a, next());
@@ -429,9 +427,8 @@ int cmdRender(const std::vector<std::string>& args) {
               << std::fixed << std::setprecision(0) << cfg.displacement() * 1e6 << " cc)  "
               << "scenario=" << th::reset() << th::cyan() << sc.name << th::reset()
               << th::dim() << " (" << std::setprecision(1) << sc.duration << " s)  mic=" << th::reset()
-              << th::yellow() << opt.micName << th::reset();
-    if (opt.envName != "open") std::cout << th::dim() << "  env=" << th::reset() << th::magenta() << opt.envName << th::reset();
-    std::cout << th::dim() << "  " << opt.outSampleRate * opt.oversample / 1000 << "→"
+              << th::yellow() << opt.micName << th::reset()
+              << th::dim() << "  " << opt.outSampleRate * opt.oversample / 1000 << "→"
               << opt.outSampleRate / 1000 << " kHz" << th::reset() << "\n";
 
     RenderResult res = renderScenario(cfg, sc, opt);
@@ -733,7 +730,7 @@ int cmdCompare(const std::vector<std::string>& args) {
 }
 
 int cmdPlay(const std::vector<std::string>& args) {
-    std::string preset, cfgPath, micName = "exhaust", envName = "open";
+    std::string preset, cfgPath, micName = "exhaust";
     std::vector<std::string> sets;
     int outSr = 48000, os = 2;
     double gainDb = 0.0;
@@ -744,7 +741,6 @@ int cmdPlay(const std::vector<std::string>& args) {
             return args[++i];
         };
         if (a == "-m" || a == "--mic") micName = next();
-        else if (a == "--env") envName = next();
         else if (a == "--sr") outSr = parseIntArg(a, next());
         else if (a == "--os") os = parseIntArg(a, next());
         else if (a == "--gain-db") gainDb = parseDoubleArg(a, next());
@@ -753,6 +749,7 @@ int cmdPlay(const std::vector<std::string>& args) {
         else if (preset.empty() && a[0] != '-') preset = a;
         else throw std::runtime_error("unknown option: " + a);
     }
+    if (preset.empty() && cfgPath.empty()) preset = "v8";
     EngineConfig cfg; std::string err;
     if (!loadEngine(preset, cfgPath, sets, cfg, err)) { th::printError(err); return 1; }
 
@@ -765,17 +762,13 @@ int cmdPlay(const std::vector<std::string>& args) {
     auto mics = micNames();
     size_t micIdx = 0;
     for (size_t k = 0; k < mics.size(); ++k) if (mics[k] == micName) micIdx = k;
-    auto envs = Environment::names();
-    size_t envIdx = 0;
-    for (size_t k = 0; k < envs.size(); ++k) if (envs[k] == envName) envIdx = k;
-    Environment env;
-    if (!env.configure(envs[envIdx], (double)outSr)) { th::printError("unknown env: " + envName); return 1; }
     MicSpec mic;
     makeMic(mics[micIdx], eng, mic);
     Mixer mix;
     mix.configure(eng.sources(), mic, simRate);
     Decimator dec; dec.init(os);
-    OnePoleHP dcL, dcR; dcL.setCutoff(12.0, (double)outSr); dcR.setCutoff(12.0, (double)outSr);
+    MasterStage master;
+    master.configure(mics[micIdx], (double)outSr);
 
     for (int i = 0; i < (int)(0.3 * simRate); ++i) {
         eng.step();
@@ -787,8 +780,8 @@ int cmdPlay(const std::vector<std::string>& args) {
     double blipTimer = 0.0;
     bool ign = true, starter = false, clutchIn = false;
     int gear = 0;
-    bool micDirty = false, envDirty = false;
-    double gain = (1.0 / 90.0) * std::pow(10.0, gainDb / 20.0);
+    bool micDirty = false;
+    double vol = std::pow(10.0, gainDb / 20.0);
     double curGainDb = gainDb;
     Telemetry snap = eng.telemetry();
 
@@ -798,11 +791,8 @@ int cmdPlay(const std::vector<std::string>& args) {
         if (micDirty) {
             makeMic(mics[micIdx], eng, mic);
             mix.configure(eng.sources(), mic, simRate);
+            master.configure(mics[micIdx], (double)outSr);
             micDirty = false;
-        }
-        if (envDirty) {
-            env.configure(envs[envIdx], (double)outSr);
-            envDirty = false;
         }
         double effectiveThr = thrCmd;
         if (blipTimer > 0.0) {
@@ -821,12 +811,7 @@ int cmdPlay(const std::vector<std::string>& args) {
             double L, R, oL, oR;
             mix.process(eng.sourceSignals(), L, R);
             if (dec.push(L, R, oL, oR)) {
-                oL = dcL.process(oL);
-                oR = dcR.process(oR);
-                double eL = oL, eR = oR;
-                env.process(oL, oR, eL, eR);
-                dst[written * 2] = (float)std::tanh(eL * gain);
-                dst[written * 2 + 1] = (float)std::tanh(eR * gain);
+                master.processLive(oL, oR, vol, dst[written * 2], dst[written * 2 + 1]);
                 ++written;
             }
         }
@@ -877,19 +862,18 @@ int cmdPlay(const std::vector<std::string>& args) {
                 else if (ch == 'i' || ch == 'I') ign = !ign;
                 else if (ch == 'k' || ch == 'K') starter = !starter;
                 else if (ch == 'm' || ch == 'M') { micIdx = (micIdx + 1) % mics.size(); micDirty = true; }
-                else if (ch == 'v' || ch == 'V') { envIdx = (envIdx + 1) % envs.size(); envDirty = true; }
-                else if (ch == '+' || ch == '=') { curGainDb = clampd(curGainDb + 2.0, -24.0, 24.0); gain = (1.0 / 90.0) * std::pow(10.0, curGainDb / 20.0); }
-                else if (ch == '-' || ch == '_') { curGainDb = clampd(curGainDb - 2.0, -24.0, 24.0); gain = (1.0 / 90.0) * std::pow(10.0, curGainDb / 20.0); }
+                else if (ch == '+' || ch == '=') { curGainDb = clampd(curGainDb + 2.0, -24.0, 24.0); vol = std::pow(10.0, curGainDb / 20.0); }
+                else if (ch == '-' || ch == '_') { curGainDb = clampd(curGainDb - 2.0, -24.0, 24.0); vol = std::pow(10.0, curGainDb / 20.0); }
             }
         }
 
         Telemetry t;
-        std::string curMic, curEnv;
+        std::string curMic;
         double curThr, dispGain;
         bool curIgn, curCl, curSt;
         {
             std::lock_guard<std::mutex> lk(mtx);
-            t = snap; curMic = mics[micIdx]; curEnv = envs[envIdx]; curThr = t.throttle;
+            t = snap; curMic = mics[micIdx]; curThr = t.throttle;
             curIgn = ign; curCl = clutchIn; curSt = starter; dispGain = curGainDb;
         }
 
@@ -932,9 +916,7 @@ int cmdPlay(const std::vector<std::string>& args) {
 
         std::cout << "  " << th::dim() << "MIC  " << th::reset()
                   << th::yellow() << std::left << std::setw(8) << curMic << std::right << th::reset()
-                  << " " << th::dim() << "ENV " << th::reset()
-                  << th::magenta() << std::left << std::setw(7) << curEnv << std::right << th::reset()
-                  << " " << th::dim() << "GAIN " << th::reset()
+                  << "  " << th::dim() << "GAIN " << th::reset()
                   << std::showpos << std::setprecision(0) << std::setw(3) << dispGain << std::noshowpos << " dB"
                   << "  " << th::dim() << "IGN " << th::reset()
                   << (curIgn ? th::badgeOk("ON ") : th::badgeErr("OFF"))
@@ -952,7 +934,6 @@ int cmdPlay(const std::vector<std::string>& args) {
         std::cout << "  " << th::dim() << "[i]" << th::reset() << " ign  "
                   << th::dim() << "[k]" << th::reset() << " starter  "
                   << th::dim() << "[m]" << th::reset() << " mic  "
-                  << th::dim() << "[v]" << th::reset() << " env  "
                   << th::dim() << "[+/-]" << th::reset() << " vol  "
                   << th::dim() << "[q]" << th::reset() << " quit\x1b[K\n" << std::flush;
 
@@ -1007,7 +988,7 @@ int cmdSelftest() {
         double paScale = rr.paToNormalized > 0 ? 1.0 / rr.paToNormalized : 1.0;
         AcousticReport rep = analyzeSignal(rr.audio, rr.sampleRate, 2, paScale, holdRpm);
 
-        double firingOrd = c.numCylinders() / 2.0;
+        double firingOrd = c.firingOrder();
         double fireDb = -120, topOrd = 0, topOrdDb = -120;
         for (auto& op : rep.orders) {
             if (std::fabs(op.order - firingOrd) < 0.01) fireDb = op.ampDb;
@@ -1045,6 +1026,7 @@ int cmdSelftest() {
 } // namespace
 
 int main(int argc, char** argv) {
+    flushDenormals();
     std::signal(SIGINT, onSigInt);
 
     ColorMode cm = ColorMode::Auto;

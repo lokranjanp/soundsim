@@ -2,7 +2,6 @@
 #include "cli/theme.hpp"
 #include "core/dsp.hpp"
 #include "core/constants.hpp"
-#include "sim/environment.hpp"
 #include <chrono>
 #include <cmath>
 #include <fstream>
@@ -13,6 +12,7 @@
 namespace ss {
 
 RenderResult renderScenario(const EngineConfig& cfgIn, const Scenario& sc, const RenderOptions& opt) {
+    flushDenormals();
     RenderResult res;
     EngineConfig cfg = cfgIn;
     cfg.sound.mechGain *= opt.mechGain;
@@ -42,14 +42,8 @@ RenderResult renderScenario(const EngineConfig& cfgIn, const Scenario& sc, const
 
     Decimator dec;
     dec.init(os);
-    Environment env;
-    if (!env.configure(opt.envName, (double)opt.outSampleRate)) {
-        res.error = "unknown environment '" + opt.envName + "' (try: open, garage, tunnel)";
-        return res;
-    }
-    OnePoleHP dcL, dcR;
-    dcL.setCutoff(12.0, (double)opt.outSampleRate);
-    dcR.setCutoff(12.0, (double)opt.outSampleRate);
+    MasterStage master;
+    master.configure(opt.micName, (double)opt.outSampleRate);
 
     Driver drv(sc);
     drv.begin(eng);
@@ -88,10 +82,8 @@ RenderResult renderScenario(const EngineConfig& cfgIn, const Scenario& sc, const
         if (i == prerollSamples) mix.resetStats();
 
         if (i >= prerollSamples && emit) {
-            oL = dcL.process(oL);
-            oR = dcR.process(oR);
             double eL = oL, eR = oR;
-            env.process(oL, oR, eL, eR);
+            master.processSpace(oL, oR, eL, eR);
             res.audio.push_back((float)eL);
             res.audio.push_back((float)eR);
             peakPa = std::max(peakPa, std::max(std::fabs(eL), std::fabs(eR)));
@@ -182,10 +174,7 @@ RenderResult renderScenario(const EngineConfig& cfgIn, const Scenario& sc, const
         else if (k + fadeN > frames) env = (double)(frames - k) / (double)fadeN;
         for (int ch = 0; ch < 2; ++ch) {
             double x = res.audio[k * 2 + ch] * scale * env;
-            if (!opt.normalize && std::fabs(x) > 0.85) {
-                double sgn = x >= 0 ? 1.0 : -1.0;
-                x = sgn * (0.85 + 0.14 * std::tanh((std::fabs(x) - 0.85) / 0.14));
-            }
+            if (!opt.normalize) x = MasterStage::softLimit(x);
             res.audio[k * 2 + ch] = (float)clampd(x, -1.0, 1.0);
         }
     }
@@ -194,6 +183,7 @@ RenderResult renderScenario(const EngineConfig& cfgIn, const Scenario& sc, const
 
 std::vector<DynoPoint> runDynoSweep(const EngineConfig& cfgIn, double fromRpm, double toRpm,
                                     double stepRpm, double throttle, uint64_t seed) {
+    flushDenormals();
     EngineConfig cfg = cfgIn;
     finalizeConfig(cfg);
     if (fromRpm <= 0) fromRpm = std::max(1000.0, std::ceil(cfg.idleRpm * 1.4 / 250.0) * 250.0);

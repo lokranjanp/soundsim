@@ -18,7 +18,9 @@ struct Pipe {
     double length = 0, dia = 0, area = 0, T = 300, gamma = 1.4, c = 343, Z = 1, delay = 1;
     double gain = 1;           // per-traversal AC amplitude loss
     double dc = 0, aDc = 0;    // slow DC baseline tracker (keeps static vacuum/pressure mass-conserving)
-    DelayLine line[2];         // line[0]: A -> B, line[1]: B -> A
+    double steep = 0, shF = 0; // finite-amplitude nonlinear wave steepening (exhaust rasp)
+    bool isExhaust = false;    // thermal gas-speed modulation applies to exhaust pipes
+    DelayLine line[2];         // line[0]: A -> B (away from engine), line[1]: B -> A (toward engine)
     OnePoleLP lp[2];           // frequency-dependent wall / packing loss
     double inc[2] = {0, 0};    // wave arriving at end e
     double out[2] = {0, 0};    // wave leaving end e (into the pipe)
@@ -58,14 +60,15 @@ inline double chokedFlow(double effArea, double pUp, double TUp, double gamma) {
 class AcousticNetwork {
 public:
     explicit AcousticNetwork(double fs) : fs_(fs), dt_(1.0 / fs) {}
-    int addPipe(double length, double dia, double T, double gamma, double absorption = 0);
+    int addPipe(double length, double dia, double T, double gamma, double absorption = 0,
+                bool isExhaust = false, double steepness = 0.0);
     int addJunction(const std::vector<PipeEnd>& ends);
     int addOpenEnd(PipeEnd e);
     int addVolume(double V, double T, double gamma);
     void attachToVolume(int vol, PipeEnd e);
     int addOrifice(int vol, PipeEnd e, double cd);
 
-    void readAll();
+    void readAll(double exhaustGasSpeed = 1.0);
     void solveBoundaries();
     void writeAll();
     void updateVolumes();

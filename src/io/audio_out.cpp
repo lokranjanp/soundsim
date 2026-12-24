@@ -1,4 +1,5 @@
 #include "audio_out.hpp"
+#include "core/constants.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -18,6 +19,7 @@ struct LiveAudioOut::Impl {
     static void aqCallback(void* userData, AudioQueueRef q, AudioQueueBufferRef buf) {
         auto* self = static_cast<Impl*>(userData);
         if (self->stopping.load()) return;
+        flushDenormals();
         int frames = self->bufferFrames;
         float* out = reinterpret_cast<float*>(buf->mAudioData);
         if (self->cb) self->cb(out, frames);

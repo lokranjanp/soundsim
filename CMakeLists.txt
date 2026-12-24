@@ -20,7 +20,6 @@ add_executable(soundsim
         src/sim/network.cpp
         src/sim/engine.cpp
         src/sim/mixer.cpp
-        src/sim/environment.cpp
         src/app/scenario.cpp
         src/app/simulator.cpp
         src/io/wav.cpp

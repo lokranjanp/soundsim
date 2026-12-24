@@ -19,11 +19,6 @@ bool gColorErr = false;
 int gWidth = 96;
 
 bool detectTtyColor(int fd) {
-    if (std::getenv("NO_COLOR") != nullptr) return false;
-    const char* force = std::getenv("CLICOLOR_FORCE");
-    if (force && force[0] != '\0' && std::strcmp(force, "0") != 0) return true;
-    const char* term = std::getenv("TERM");
-    if (term && std::strcmp(term, "dumb") == 0) return false;
     return isatty(fd) != 0;
 }
 
@@ -126,32 +121,57 @@ std::string badgeCat(const std::string& cat) {
 }
 
 std::string bar(double frac, int width, const char* fillColor, bool forStderr) {
+    static const char* kPart[8] = {" ", "▏", "▎", "▍", "▌", "▋", "▊", "▉"};
     frac = clampd(frac, 0.0, 1.0);
-    int filled = (int)std::lround(frac * width);
+    double cells = frac * width;
+    int full = (int)cells;
+    int sub = std::clamp((int)((cells - full) * 8.0), 0, 7);
     const char* rst = forStderr ? errReset() : reset();
     const char* dm = forStderr ? errDim() : dim();
     std::ostringstream o;
-    o << fillColor << repeatStr("█", filled) << rst << dm << repeatStr("░", width - filled) << rst;
+    o << fillColor << repeatStr("█", full);
+    if (full < width) {
+        if (sub > 0) o << kPart[sub] << rst << dm << repeatStr("░", width - full - 1);
+        else o << rst << dm << repeatStr("░", width - full);
+    }
+    o << rst;
     return o.str();
 }
 
 std::string tachBar(double rpm, double redline, double limiter, int width) {
+    static const char* kPart[8] = {" ", "▏", "▎", "▍", "▌", "▋", "▊", "▉"};
     double maxScale = std::max(limiter * 1.04, redline * 1.08);
-    int filled = (int)std::clamp(std::lround(rpm / maxScale * width), 0L, (long)width);
+    double cells = clampd(rpm / maxScale, 0.0, 1.0) * width;
+    int full = (int)cells;
+    int sub = std::clamp((int)((cells - full) * 8.0), 0, 7);
     int redStart = (int)std::clamp(std::lround(redline / maxScale * width), 1L, (long)width);
     int warnStart = (int)std::clamp(std::lround(redline * 0.78 / maxScale * width), 1L, (long)redStart);
+    auto colAt = [&](int i) { return i >= redStart ? red() : (i >= warnStart ? yellow() : green()); };
     std::ostringstream o;
     for (int i = 0; i < width; ++i) {
-        if (i < filled) {
-            if (i >= redStart) o << red() << "█";
-            else if (i >= warnStart) o << yellow() << "█";
-            else o << green() << "█";
+        if (i < full) {
+            o << colAt(i) << "█";
+        } else if (i == full && sub > 0) {
+            o << colAt(i) << kPart[sub];
         } else {
             if (i == redStart) o << red() << "▏";
             else o << dim() << "░";
         }
     }
     o << reset();
+    return o.str();
+}
+
+std::string gMeter(double g, int width) {
+    int mid = width / 2;
+    int n = (int)std::lround(clampd(g / 1.5, -1.0, 1.0) * mid);
+    std::ostringstream o;
+    for (int i = 0; i < width; ++i) {
+        if (i == mid) o << dim() << "│" << reset();
+        else if (n > 0 && i > mid && i <= mid + n) o << green() << "█" << reset();
+        else if (n < 0 && i < mid && i >= mid + n) o << accent() << "█" << reset();
+        else o << dim() << "░" << reset();
+    }
     return o.str();
 }
 
@@ -163,13 +183,15 @@ std::string splMeter(double splDb, int width) {
 }
 
 std::string firingTimeline(const EngineConfig& cfg, int width) {
-    // Round to 4k+1 so 0, 180, 360, 540, 720 fall on exact integer columns.
+    const double cyc = cfg.cycleDegrees();
+    // Round to 4k+1 so quarter marks fall on exact integer columns.
     int seg = std::max(10, width / 4);
     width = seg * 4 + 1;
     std::vector<int> cylAt((size_t)width, -1);
     for (int i = 0; i < cfg.numCylinders(); ++i) {
-        double a = wrap720(cfg.cylinders[i].fireAngle);
-        int pos = (int)std::lround(a / 720.0 * (width - 1));
+        double a = std::fmod(cfg.cylinders[i].fireAngle, cyc);
+        if (a < 0) a += cyc;
+        int pos = (int)std::lround(a / cyc * (width - 1));
         pos = std::clamp(pos, 0, width - 1);
         cylAt[(size_t)pos] = i + 1;
     }
@@ -184,17 +206,23 @@ std::string firingTimeline(const EngineConfig& cfg, int width) {
             o << " ";
         }
     }
-    o << "\n  " << dim() << "720°  " << reset();
+    char cycLbl[16];
+    std::snprintf(cycLbl, sizeof cycLbl, "%-4.0f° ", cyc);
+    o << "\n  " << dim() << cycLbl << reset();
     for (int i = 0; i < width; ++i) {
         if (cylAt[(size_t)i] > 0) o << bold() << cyan() << "◆" << reset();
         else if (i % seg == 0) o << dim() << "┼" << reset();
         else o << dim() << "─" << reset();
     }
+    auto degLbl = [](double d) {
+        char b[16]; std::snprintf(b, sizeof b, "%.0f°", d); return std::string(b);
+    };
+    std::string l1 = degLbl(cyc * 0.25), l2 = degLbl(cyc * 0.50), l3 = degLbl(cyc * 0.75), l4 = degLbl(cyc);
     o << "\n  " << dim() << "      0°"
-      << std::string((size_t)(seg - 2), ' ') << "180°"
-      << std::string((size_t)(seg - 4), ' ') << "360°"
-      << std::string((size_t)(seg - 4), ' ') << "540°"
-      << std::string((size_t)(seg - 4), ' ') << "720°" << reset() << "\n";
+      << std::string((size_t)std::max(1, seg - 2), ' ') << l1
+      << std::string((size_t)std::max(1, seg - utf8Cols(l1)), ' ') << l2
+      << std::string((size_t)std::max(1, seg - utf8Cols(l2)), ' ') << l3
+      << std::string((size_t)std::max(1, seg - utf8Cols(l3)), ' ') << l4 << reset() << "\n";
     return o.str();
 }
 

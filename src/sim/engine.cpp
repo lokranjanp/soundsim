@@ -29,7 +29,13 @@ double EngineSim::gearRatio(int g) const {
     return cfg_.vehicle.gears[g - 1] * cfg_.vehicle.finalDrive;
 }
 
-void EngineSim::setGear(int g) { gear_ = std::clamp(g, 0, numGears()); }
+void EngineSim::setGear(int g) {
+    int ng = std::clamp(g, 0, numGears());
+    if (ng != gear_ && omega_ > 30.0) {
+        mechImpulse_ += 2400.0 * cfg_.sound.mechGain; // dog/synchro gear engagement clunk
+    }
+    gear_ = ng;
+}
 
 void EngineSim::setLoadMode(LoadMode m) {
     if (m == LoadMode::Dyno && mode_ != LoadMode::Dyno) dynoRpm_ = rpm();
@@ -42,21 +48,32 @@ void EngineSim::build() {
     const double Vd = A * cfg_.stroke;
     const auto& vt = cfg_.valves;
 
+    cylCycle_ = cfg_.twoStroke ? 360.0 : 720.0;
+    phaseNorm_ = cfg_.rotary ? (720.0 / 1080.0) : 1.0;
+
     cyl_.assign(n, Cylinder{});
     for (int i = 0; i < n; ++i) {
         Cylinder& c = cyl_[i];
         c.A = A; c.a = cfg_.stroke / 2; c.l = cfg_.conrod; c.Vd = Vd; c.Vc = Vd / (cfg_.compression - 1.0);
-        c.fireAngle = cfg_.cylinders[i].fireAngle;
-        c.phi = wrap720(-c.fireAngle);
+        c.rotary = cfg_.rotary;
+        c.trim = 1.0 + 0.014 * rng_.bipolar();
+        c.fireAngle = cfg_.cylinders[i].fireAngle * phaseNorm_;
+        c.phi = wrapCycle(-c.fireAngle);
         c.V = c.volume(c.phi); c.T = kT0; c.p = kP0;
         c.m = c.p * c.V / (kR * c.T); c.mFresh = c.m * 0.9; c.pPrevAc = c.p;
+        c.vCc = 2.4 * c.Vd - (c.V - c.Vc); c.pCc = kP0;
     }
 
-    // cam events in cycle degrees (0 = firing TDC)
-    double ivoStart = 360.0 - vt.ivoBTDC;
-    ivo_ = ivoStart; ivc_ = 540.0 + vt.ivcABDC; ivDur_ = ivc_ - ivoStart;
-    evo_ = 180.0 - vt.evoBBDC; evc_ = 360.0 + vt.evcATDC; evDur_ = evc_ - evo_;
-    ivc_ = wrap720(ivc_); evc_ = wrap720(evc_);
+    // cam / port events in effective cylinder degrees (0 = firing TDC)
+    if (cfg_.twoStroke) {
+        evo_ = 180.0 - vt.evoBBDC; evc_ = 180.0 + vt.evoBBDC; evDur_ = evc_ - evo_;
+        ivo_ = 180.0 - vt.ivcABDC; ivc_ = 180.0 + vt.ivcABDC; ivDur_ = ivc_ - ivo_;
+    } else {
+        double ivoStart = 360.0 - vt.ivoBTDC;
+        ivo_ = ivoStart; ivc_ = 540.0 + vt.ivcABDC; ivDur_ = ivc_ - ivoStart;
+        evo_ = 180.0 - vt.evoBBDC; evc_ = 360.0 + vt.evcATDC; evDur_ = evc_ - evo_;
+        ivc_ = wrap720(ivc_); evc_ = wrap720(evc_);
+    }
     intakeCurtain_ = vt.intakeCount * kPi * vt.intakeDia;
     intakeThroat_ = vt.intakeCount * 0.85 * kPi * vt.intakeDia * vt.intakeDia / 4.0;
     exhaustCurtain_ = vt.exhaustCount * kPi * vt.exhaustDia;
@@ -99,21 +116,23 @@ void EngineSim::build() {
         std::vector<PipeEnd> ends;
         for (int ci : ex.groups[g]) {
             double L = cfg_.cylinders[ci].headerLength > 0 ? cfg_.cylinders[ci].headerLength : ex.headerLength;
-            int h = net_.addPipe(L, ex.headerDia, ex.headerTemp, kGammaExh);
+            L *= (1.0 + 0.008 * rng_.bipolar()); // natural manufacturing variation avoids cloned phase
+            int h = net_.addPipe(L, ex.headerDia, ex.headerTemp, kGammaExh, 0.0, true, ex.rasp);
             exhaustEnd_[ci] = {h, 0};
             net_.markExternal({h, 0});
             ends.push_back({h, 1});
             cylGroup_[ci] = g;
         }
-        int col = net_.addPipe(ex.collectorLength, ex.collectorDia, Tat(0.2), kGammaExh);
+        int col = net_.addPipe(ex.collectorLength, ex.collectorDia, Tat(0.2), kGammaExh, 0.0, true, ex.rasp);
         ends.push_back({col, 0});
         groupJunction_.push_back(net_.addJunction(ends));
         collectors.push_back(col);
     }
     groupFuel_.assign(ex.groups.size(), 0.0);
 
-    auto chain = [&](int cur, double L, double d, double T, double absorption) {
-        int p = net_.addPipe(L, d, T, kGammaExh, absorption);
+    auto chain = [&](int cur, double L, double d, double T, double absorption, double st = -1.0) {
+        double useSt = st >= 0.0 ? st : ex.rasp;
+        int p = net_.addPipe(L, d, T, kGammaExh, absorption, true, useSt);
         net_.addJunction({{cur, 1}, {p, 0}});
         return p;
     };
@@ -121,30 +140,41 @@ void EngineSim::build() {
     bool midDone = false;
     if (ex.dual || collectors.size() == 1) sys = collectors;
     else {
-        int mid = net_.addPipe(std::max(ex.midLength, 0.05), ex.midDia, Tat(0.45), kGammaExh);
+        int mid = net_.addPipe(std::max(ex.midLength, 0.05), ex.midDia, Tat(0.45), kGammaExh, 0.0, true, ex.rasp);
         std::vector<PipeEnd> ends;
         for (int c : collectors) ends.push_back({c, 1});
         ends.push_back({mid, 0});
         net_.addJunction(ends);
         sys = {mid}; midDone = true;
     }
-    if (!midDone && ex.midLength > 0.01)
-        for (auto& s : sys) s = chain(s, ex.midLength, ex.midDia, Tat(0.45), 0);
+    if (!midDone && ex.midLength > 0.01) {
+        for (size_t idx = 0; idx < sys.size(); ++idx)
+            sys[idx] = chain(sys[idx], ex.midLength * (1.0 + 0.025 * (double)idx), ex.midDia, Tat(0.45), 0);
+    }
     if (ex.crossover && sys.size() == 2) {
-        int x = net_.addPipe(ex.crossoverLength, ex.crossoverDia, Tat(0.5), kGammaExh);
+        int x = net_.addPipe(ex.crossoverLength, ex.crossoverDia, Tat(0.5), kGammaExh, 0.0, true, ex.rasp * 0.5);
         for (int k = 0; k < 2; ++k) {
-            int nxt = net_.addPipe(0.25, ex.midDia, Tat(0.55), kGammaExh);
+            int nxt = net_.addPipe(0.25, ex.midDia, Tat(0.55), kGammaExh, 0.0, true, ex.rasp);
             net_.addJunction({{sys[k], 1}, {nxt, 0}, {x, k}});
             sys[k] = nxt;
         }
     }
-    for (auto& s : sys) {
+    for (size_t idx = 0; idx < sys.size(); ++idx) {
+        int s = sys[idx];
+        double asym = 1.0 + 0.022 * (double)idx; // slight L/R asymmetry keeps dual pipes organic
+        if (cfg_.twoStroke) {
+            // Tuned two-stroke expansion chamber: diffuser -> belly -> baffle cone -> stinger -> silencer
+            s = chain(s, 0.16 * asym, ex.headerDia * 1.65, Tat(0.35), 0.0);
+            s = chain(s, 0.22 * asym, ex.headerDia * 2.55, Tat(0.45), 0.0);
+            s = chain(s, 0.11 * asym, ex.headerDia * 1.40, Tat(0.55), 0.0);
+            s = chain(s, 0.20 * asym, ex.headerDia * 0.62, Tat(0.68), 0.02);
+        }
         int ch = std::max(0, ex.mufflerChambers);
         for (int k = 0; k < ch; ++k) {
-            s = chain(s, ex.mufflerLength / ch, ex.mufflerDia, Tat(0.8), ex.mufflerAbsorption);
-            if (k < ch - 1) s = chain(s, 0.08, ex.midDia * 0.92, Tat(0.8), 0);
+            s = chain(s, (ex.mufflerLength / ch) * asym, ex.mufflerDia, Tat(0.8), ex.mufflerAbsorption, ex.rasp * 0.4);
+            if (k < ch - 1) s = chain(s, 0.08, ex.midDia * 0.92, Tat(0.8), 0, ex.rasp * 0.4);
         }
-        s = chain(s, ex.tailLength, ex.tailDia, ex.tailTemp, 0);
+        s = chain(s, ex.tailLength * asym, ex.tailDia, ex.tailTemp, 0);
         exhaustOpens_.push_back(net_.addOpenEnd({s, 1}));
     }
     netError_ = net_.validate();
@@ -155,12 +185,15 @@ void EngineSim::build() {
     {
         double rho = kP0 / (kR * Ti);
         double SpIdle = 2.0 * cfg_.stroke * cfg_.idleRpm / 60.0;
+        double effDisp = cfg_.rotary ? cfg_.displacement() * 2.0 : cfg_.displacement();
         double fmepIdle = cfg_.frictionScale * (62e3 + 4.5e3 * SpIdle + 0.18e3 * SpIdle * SpIdle);
-        double accPa = (cfg_.isBike() ? 1.0 : 4.0) * (4.0 * kPi) / cfg_.displacement();
-        // Required gross IMEP at idle covers friction + accessories + pumping (~50 kPa)
-        double imepNeeded = fmepIdle + accPa + 50e3;
-        double veIdle = clampd(imepNeeded / 12.0e5, 0.08, 0.25);
-        double mdotIdle = rho * cfg_.displacement() * veIdle * cfg_.idleRpm / 120.0;
+        double accPa = (cfg_.isBike() ? 1.0 : 4.0) * (4.0 * kPi) / effDisp;
+        // Required gross IMEP at idle covers friction + accessories + pumping (2-stroke has minimal PMEP)
+        double imepNeeded = fmepIdle + accPa + (cfg_.twoStroke ? 12e3 : 50e3);
+        double veIdle = clampd(imepNeeded / 12.0e5, 0.04, 0.25);
+        if (cfg_.twoStroke) veIdle *= 0.42;
+        double cyclesPerSec = cfg_.idleRpm / (cfg_.twoStroke ? 60.0 : 120.0);
+        double mdotIdle = rho * effDisp * veIdle * cyclesPerSec;
         // Account for orifice discharge coefficient (cd = 0.78)
         idleFF_ = mdotIdle / (0.78 * kChokeFlux);
         idleArea_ = idleFF_;
@@ -221,7 +254,8 @@ void EngineSim::build() {
 void EngineSim::startRunning(double rpmStart) {
     omega_ = rpmStart * 2 * kPi / 60.0;
     for (auto& c : cyl_) {
-        c.T = 400; c.p = kP0 * 0.7; c.m = c.p * c.V / (kR * c.T); c.mFresh = c.m * 0.85;
+        c.T = 400; c.p = kP0 * 0.65; c.m = c.p * c.V / (kR * c.T); c.mFresh = c.m * 0.85;
+        c.back = 0.0;
         c.fueled = true; c.fuelFrac = 1.0 / (1.0 + kAFRStoich); c.pPrevAc = c.p;
     }
     if (plenum_ >= 0) {
@@ -238,23 +272,25 @@ void EngineSim::startRunning(double rpmStart) {
         }
     }
     throttleAct_ = throttleCmd_;
-    idleInt_ = 0.0;
+    idleInt_ = 0.0; dashpot_ = 0.0; prevDfco_ = false;
     turboSpeed_ = 0.0; boostBar_ = 0.0; scTorque_ = 0.0; bovAmp_ = 0.0;
     net_.opens[intakeOpen_].pBias = 0.0;
 }
 
 double EngineSim::valveArea(double phi, bool intake) const {
     double open = intake ? ivo_ : evo_, dur = intake ? ivDur_ : evDur_;
-    double rel = wrap720(phi - open);
+    double rel = wrapCycle(phi - open);
     if (rel >= dur) return 0.0;
     double s = std::sin(kPi * rel / dur);
-    double s2 = s * s;
-    double lift = (intake ? cfg_.valves.intakeLift : cfg_.valves.exhaustLift) * s2 * (1.5 - 0.5 * s2);
+    double shape = cfg_.twoStroke
+                       ? std::sqrt(std::max(0.0, s)) // quick square piston-controlled ports
+                       : (cfg_.rotary ? s : (s * s * (1.5 - 0.5 * s * s)));
+    double lift = (intake ? cfg_.valves.intakeLift : cfg_.valves.exhaustLift) * shape;
     double curtain = (intake ? intakeCurtain_ : exhaustCurtain_) * lift;
     return std::min(curtain, intake ? intakeThroat_ : exhaustThroat_);
 }
 
-double EngineSim::valveFlow(Cylinder& c, double area, PipeEnd e) {
+double EngineSim::valveFlow(Cylinder& c, double area, PipeEnd e, double turb) {
     Pipe& P = net_.pipes[e.pipe];
     double inc = P.inc[e.end];
     if (area <= 1e-9) { P.out[e.end] = inc; return 0.0; }
@@ -268,15 +304,21 @@ double EngineSim::valveFlow(Cylinder& c, double area, PipeEnd e) {
     double m = solveOrifice(D, K, P.Z);
     double mmax = chokedFlow(effA, pUp, TUp, g);
     m = clampd(m, -mmax, mmax);
-    P.out[e.end] = inc + P.Z * m;
+    // Subtle turbulent jet grit right at the exhaust valve for organic blowdown texture
+    double mWave = (turb > 0.0 && m > 0.0) ? m * (1.0 + 0.04 * turb * rng_.bipolar()) : m;
+    P.out[e.end] = inc + P.Z * mWave;
     return m;
 }
 
 void EngineSim::updateEcu(double dte) {
     const double r = rpm();
-    // throttle actuator (cable vs drive-by-wire)
+    // throttle & brake actuators
     double tau = cfg_.carbureted ? 0.015 : (cfg_.isBike() ? 0.03 : 0.06);
     throttleAct_ += (throttleCmd_ - throttleAct_) * (1.0 - std::exp(-dte / tau));
+    brakeAct_ += (brakeCmd_ - brakeAct_) * (1.0 - std::exp(-dte / 0.08));
+    // Exhaust thermal state tracks load -> shifts exhaust sound speed organically as engine warms/pulls
+    double heatTgt = clampd(0.20 + 0.80 * load_ * (0.35 + 0.65 * r / cfg_.redlineRpm), 0.10, 1.15);
+    heat_ += (heatTgt - heat_) * (1.0 - std::exp(-dte / 0.85));
 
     double hyst = cfg_.isBike() ? 300 : 180;
     if (r > cfg_.limiterRpm) limiterActive_ = true;
@@ -288,9 +330,11 @@ void EngineSim::updateEcu(double dte) {
     fuelOn_ = ignition_ && !dfcoActive_ && !(limiterActive_ && !cfg_.limiterSparkCut);
     sparkOn_ = ignition_ && !(limiterActive_ && cfg_.limiterSparkCut) && !sparkCutReq_;
 
-    // Decaying dashpot when throttle snaps shut from higher opening (EFI cars/bikes)
-    if (!cfg_.carbureted && prevThrAct_ > 0.12 && throttleAct_ < 0.04) dashpot_ = 0.65;
+    // Decaying dashpot when throttle snaps shut or when exiting DFCO back toward idle
+    if (!cfg_.carbureted && ((prevThrAct_ > 0.12 && throttleAct_ < 0.04) || (prevDfco_ && !dfcoActive_)))
+        dashpot_ = std::max(dashpot_, 0.85);
     prevThrAct_ = throttleAct_;
+    prevDfco_ = dfcoActive_;
     dashpot_ *= std::exp(-dte / 0.45);
 
     // Idle air control (PI) with asymmetric low-speed recovery (anti-stall).
@@ -300,20 +344,27 @@ void EngineSim::updateEcu(double dte) {
     double ki = cfg_.carbureted ? 0.7 : (plenum_ >= 0 ? 0.6 : 1.2);
     if (idleMode && !dfcoActive_) {
         // Freeze integrator only during high-RPM overrun/DFCO so a blip doesn't wind it down.
+        double intLo = cfg_.carbureted ? -0.78 : -0.55;
         if (r < cfg_.idleRpm * 2.2 && (e < 0 || r < cfg_.idleRpm * 1.15))
-            idleInt_ = clampd(idleInt_ + e * ki * dte, -0.55, 2.0);
+            idleInt_ = clampd(idleInt_ + e * ki * dte, intLo, 2.0);
     }
     double area = idleFF_ * (1.0 + idleInt_);
-    if (idleMode) area += idleFF_ * kp * clampd(e, -0.60, 1.8);
-    // Decel air bypass (throttle follower): stops big-plenum engines pumping down to <5 kPa on overrun.
-    // Only active well above idle (>1.6x) so it never props up steady idle speed.
-    if (!cfg_.carbureted && r > cfg_.idleRpm * 1.6) {
-        double decelAir = idleFF_ * clampd(0.85 * (r - cfg_.idleRpm * 1.6) / cfg_.idleRpm, 0.0, 2.5);
-        area += std::max(idleFF_ * dashpot_, decelAir);
-    } else if (!cfg_.carbureted && r > cfg_.idleRpm * 1.25) {
-        area += idleFF_ * dashpot_;
+    if (idleMode) area += idleFF_ * kp * clampd(e, -0.90, 1.8);
+    // Decel air bypass (throttle follower): keeps big-plenum vacuum from collapsing below ~24 kPa
+    // during overrun/DFCO without propping up non-DFCO engines above idle.
+    if (!cfg_.carbureted) {
+        if (dfcoActive_ && r > cfg_.idleRpm * 1.6) {
+            double decelAir = idleFF_ * clampd(0.85 * (r - cfg_.idleRpm * 1.6) / cfg_.idleRpm, 0.0, 2.5);
+            area += std::max(idleFF_ * dashpot_, decelAir);
+        } else if (dashpot_ > 0.01 && r > cfg_.idleRpm * 0.80) {
+            area += idleFF_ * dashpot_;
+        }
+        if (plenum_ >= 0 && r > cfg_.idleRpm * 0.5 && net_.volumes[plenum_].p < -0.84 * kP0) {
+            double vacDef = (-0.84 * kP0 - net_.volumes[plenum_].p) / (0.08 * kP0);
+            area += idleFF_ * clampd(vacDef * 1.8, 0.0, 2.5);
+        }
     }
-    idleArea_ = clampd(area, 0.10 * idleFF_, 4.0 * idleFF_);
+    idleArea_ = clampd(area, 0.04 * idleFF_, 4.0 * idleFF_);
 
     double t = throttleAct_;
     double plate;
@@ -338,7 +389,8 @@ void EngineSim::updateEcu(double dte) {
         if (prevThrForBov_ > 0.30 && t < 0.10 && boostBar_ > 0.22) {
             bovAmp_ = clampd(boostBar_ / 0.9, 0.35, 1.5);
             bovTime_ = 0.0;
-            bovDur_ = 0.24 + 0.34 * cfg_.boost.bovFlutter;
+            bovPhase_ = 0.0;
+            bovDur_ = 0.45 + 0.48 * cfg_.boost.bovFlutter;
         }
         prevThrForBov_ = t;
         scTorque_ = 0.0;
@@ -377,12 +429,14 @@ void EngineSim::updateEcu(double dte) {
     double Sp = 2.0 * cfg_.stroke * r / 60.0;
     double fmep = cfg_.frictionScale * (62e3 + 4.5e3 * Sp + 0.18e3 * Sp * Sp);
     double accessory = cfg_.isBike() ? 1.0 : 4.0;
-    frictionTorqueBase_ = fmep * cfg_.displacement() / (4 * kPi) + accessory;
+    double effDisp = cfg_.rotary ? cfg_.displacement() * 2.0 : cfg_.displacement();
+    double strokeDiv = cfg_.twoStroke ? (2 * kPi) : (4 * kPi);
+    frictionTorqueBase_ = fmep * effDisp / strokeDiv + accessory;
     woschniW_ = 2.28 * Sp + 1.0;
     woschniC_ = 3.26 * std::pow(cfg_.bore, -0.2) * std::pow(woschniW_, 0.8);
 
     // telemetry
-    tel_.time = time_; tel_.rpm = r; tel_.throttle = t; tel_.torque = torqueAvg_;
+    tel_.time = time_; tel_.rpm = r; tel_.throttle = t; tel_.brake = brakeAct_; tel_.torque = torqueAvg_;
     tel_.powerKw = torqueAvg_ * omega_ / 1000.0;
     tel_.map = plenum_ >= 0 ? kP0 + net_.volumes[plenum_].p : kP0 * clampd(load_, 0, 2.8);
     tel_.boostBar = boostBar_;
@@ -390,7 +444,7 @@ void EngineSim::updateEcu(double dte) {
     double im = 0, pk = 0;
     for (auto& c : cyl_) { im += c.lastImep; pk = std::max(pk, c.lastPeakP); }
     tel_.imep = im / cyl_.size(); tel_.peakPressure = pk;
-    tel_.gear = gear_; tel_.speedKmh = vehSpeed_ * 3.6; tel_.clutch = clutch_;
+    tel_.gear = gear_; tel_.speedKmh = vehSpeed_ * 3.6; tel_.accelG = accelG_; tel_.clutch = clutch_;
     tel_.limiter = limiterActive_; tel_.fuelCut = dfcoActive_; tel_.starter = starter_;
     tel_.running = r > 250 && ignition_; tel_.afterfires = afterfireCount_; tel_.misfires = misfireCount_;
     tel_.idleValve = idleFF_ > 0 ? idleArea_ / idleFF_ : 0;
@@ -434,14 +488,22 @@ void EngineSim::onIntakeClose(Cylinder& c) {
     double sa = mbt - kr - ret;
     if (r < 450) sa = 5.0;                                    // cranking
     sa = clampd(sa, 0.0, 55.0);
-    c.lastSparkAdv = sa; sparkShown_ = sa;
+    // Overrun crackle-tune: occasionally fires very late ATDC straight into the opening exhaust valve
+    bool crackleShot = cfg_.exhaust.crackle > 0.02 && throttleAct_ < 0.04 && r > cfg_.idleRpm + 750
+                       && !cfg_.twoStroke && rng_.uniform() < cfg_.exhaust.crackle * 0.35;
+    if (crackleShot) {
+        c.fueled = true;
+        c.fuelFrac = 1.0 / (1.0 + kAFRStoich);
+        sa = -(42.0 + 26.0 * rng_.uniform()); // late after TDC
+    }
+    c.lastSparkAdv = sa; sparkShown_ = std::max(0.0, sa);
     double sigma = cfg_.cyclicVariability * (1.0 + 5.0 * std::max(0.0, res - 0.08));
     c.burnDur = clampd(burn * std::exp(sigma * rng_.gauss()), 15.0, 200.0);
     c.delay = std::max(1.0, delay * std::exp(0.6 * sigma * rng_.gauss()));
     double pmis = clampd((res - 0.30) * 2.0, 0.0, 0.85) + 0.0002;
-    c.misfire = rng_.uniform() < pmis;
+    c.misfire = !crackleShot && (rng_.uniform() < pmis);
     c.firedThisCycle = false;
-    c.sparkAngle = 720.0 - sa;
+    c.sparkAngle = wrapCycle(cylCycle_ - sa);
     c.sparkArmed = true;
 }
 
@@ -453,7 +515,7 @@ void EngineSim::onSpark(Cylinder& c, int i) {
     double burnable = std::min(mf, ma / kAFRStoich);
     double lamEta = c.lambda < 0.95 ? clampd(1.0 - 0.35 * (0.95 - c.lambda), 0.85, 1.0) : 1.0;
     double eta = 0.94 * lamEta * clampd(1.0 - (c.residual - 0.22) * 1.5, 0.35, 1.0);
-    c.Q = eta * kLHV * burnable;
+    c.Q = eta * kLHV * burnable * c.trim;
     c.burning = true; c.firedThisCycle = true; c.burnClock = -c.delay; c.xb = 0; c.mFreshAtSpark = c.mFresh;
 }
 
@@ -461,11 +523,12 @@ void EngineSim::triggerAfterfire(int group, double fuelKg) {
     double E = fuelKg * kLHV * kPopFraction;
     double dV = E * (kGammaExh - 1.0) / (kGammaExh * kP0);
     double rho = kP0 / (kR * cfg_.exhaust.headerTemp);
-    double dur = 0.0012 + 0.0008 * rng_.uniform();
+    double tau = 0.0010 + 0.0020 * rng_.uniform();
     double mass = rho * dV;
-    pops_.push_back({groupJunction_[group], 0.0, dur, 2.0 * mass / dur});
+    // Sharp crack-and-cool pulse (swells rapidly in 0.12 ms, then cools with a brief negative tail)
+    pops_.push_back({groupJunction_[group], 1.0, 1.0, 0.0, tau, std::min(mass / tau * 1.4, 2.2)});
     afterfireCount_++;
-    mechImpulse_ += 0.3 * E;   // a little of the bang shakes the pipe/frame
+    mechImpulse_ += 0.25 * E;
 }
 
 void EngineSim::advanceCylinder(int i, double dphi) {
@@ -515,11 +578,16 @@ void EngineSim::advanceCylinder(int i, double dphi) {
     if (dmEout > 0 && c.fueled && xf > 0) {
         if (!c.firedThisCycle) {
             groupFuel_[cylGroup_[i]] += xf * dmEout * c.fuelFrac;
-        } else if (throttleAct_ < 0.04 && rpm() > cfg_.idleRpm + 700 && !dfcoActive_) {
-            groupFuel_[cylGroup_[i]] += 0.45 * xf * dmEout * c.fuelFrac;
+        } else if (throttleAct_ < 0.04 && rpm() > cfg_.idleRpm + 700 && (!dfcoActive_ || cfg_.exhaust.crackle > 0.1)) {
+            groupFuel_[cylGroup_[i]] += (0.45 + 0.55 * cfg_.exhaust.crackle) * xf * dmEout * c.fuelFrac;
         }
     }
-    c.mFresh = std::max(0.0, c.mFresh + dmIin - xf * (dmIout + dmEout));
+    // Track exhaust gas pushed back into the intake runner during overlap: re-breathed first
+    // on the next intake stroke, producing organic lumpy cam idle on high-overlap engines.
+    if (dmIout > 0) c.back = std::min(c.back + dmIout * (1.0 - xf), 0.35 * c.m);
+    double burntBack = std::min(c.back, dmIin);
+    c.back -= burntBack;
+    c.mFresh = std::max(0.0, c.mFresh + (dmIin - burntBack) - xf * (dmIout + dmEout));
 
     // wall heat transfer (Woschni)
     double hc = woschniC_ * (c.burning ? 1.457 : 1.0)
@@ -530,8 +598,9 @@ void EngineSim::advanceCylinder(int i, double dphi) {
     double cv = cvCyl(c.T);
     double cp = cv + kR;
     double dm = dmIin + dmEin - dmIout - dmEout;
+    double tInEff = dmIin > 1e-15 ? lerp(chargeTemp_, chargeTemp_ + 220.0, burntBack / dmIin) : chargeTemp_;
     double dU = dQ - dQw - c.p * dV
-                + cpCyl(chargeTemp_) * chargeTemp_ * dmIin
+                + cpCyl(tInEff) * tInEff * dmIin
                 + cpCyl(cfg_.exhaust.headerTemp) * cfg_.exhaust.headerTemp * dmEin
                 - cp * c.T * (dmIout + dmEout);
     double m1 = std::max(c.m + dm, 1e-9);
@@ -543,39 +612,146 @@ void EngineSim::advanceCylinder(int i, double dphi) {
     c.peakP = std::max(c.peakP, c.p);
 }
 
+void EngineSim::advanceTwoStroke(int i, double dphi) {
+    Cylinder& c = cyl_[i];
+    const double phi0 = c.phi;
+    const double phi1 = wrapCycle(phi0 + dphi);
+    const double V1 = c.volume(phi1);
+    const double dV = V1 - c.V;
+
+    if (crossedCycle(phi0, dphi, ivc_)) onIntakeClose(c);
+    if (c.sparkArmed && crossedCycle(phi0, dphi, c.sparkAngle > 359.999 ? 0.0 : c.sparkAngle)) onSpark(c, i);
+    if (crossedCycle(phi0, dphi, evo_) && c.burning) c.burning = false;
+    if (crossedCycle(phi0, dphi, 12.0)) {
+        double f = std::max(0.0, c.lastPeakP - kP0) * c.A;
+        mechImpulse_ += 0.02 * f * cfg_.sound.mechGain;
+    }
+
+    // Crankcase pumping (volume moves opposite to cylinder swept volume)
+    double vCc1 = std::max(0.5 * c.Vd, 2.4 * c.Vd - (V1 - c.Vc));
+    c.pCc = clampd(c.pCc * std::pow(c.vCc / vCc1, 1.32), 0.35 * kP0, 2.6 * kP0);
+    c.vCc = vCc1;
+
+    // One-way reed valve: intake pipe -> crankcase (only when port pressure exceeds crankcase)
+    Pipe& inP = net_.pipes[intakeEnd_[i].pipe];
+    int inE = intakeEnd_[i].end;
+    double inInc = inP.inc[inE];
+    double D = (c.pCc - kP0) - 2.0 * inInc; // D < 0 -> flow into crankcase
+    double mReed = 0.0;
+    if (D < 0) {
+        double pUp = std::max(kP0 + 2.0 * inInc, 0.1 * kP0);
+        double rho = pUp / (kR * inP.T);
+        double effA = cfg_.valves.cd * intakeThroat_ * 1.15;
+        double m = solveOrifice(D, effA * std::sqrt(2.0 * rho), inP.Z);
+        double mmax = chokedFlow(effA, pUp, inP.T, inP.gamma);
+        mReed = clampd(m, -mmax, 0.0); // <= 0 (entering crankcase)
+        inP.out[inE] = inInc + inP.Z * mReed;
+        c.pCc += kGammaAir * kR * 315.0 * (-mReed * dt_) / c.vCc;
+    } else {
+        inP.out[inE] = inInc;
+    }
+    c.mdotI = mReed;
+
+    // Transfer ports: crankcase -> cylinder
+    double mTrans = 0.0; // > 0 into cylinder
+    double aTrans = valveArea(phi0, true) * 1.5;
+    if (aTrans > 1e-9) {
+        double dP = c.pCc - c.p;
+        double pUp = dP >= 0 ? c.pCc : c.p;
+        double TUp = dP >= 0 ? 330.0 : c.T;
+        double rho = pUp / (kR * TUp);
+        double effA = cfg_.valves.cd * aTrans;
+        double m = (dP >= 0 ? 1.0 : -1.0) * effA * std::sqrt(2.0 * rho * std::fabs(dP));
+        double mmax = chokedFlow(effA, pUp, TUp, kGammaAir);
+        mTrans = clampd(m, -mmax, mmax);
+        c.pCc = clampd(c.pCc - kGammaAir * kR * 330.0 * (mTrans * dt_) / c.vCc, 0.35 * kP0, 2.6 * kP0);
+    }
+
+    // Combustion heat release (Wiebe)
+    double dQ = 0;
+    if (c.burning) {
+        c.burnClock += dphi;
+        if (c.burnClock > 0) {
+            double u = c.burnClock / c.burnDur;
+            double xb = 1.0 - std::exp(-5.0 * u * u * u);
+            double dx = xb - c.xb;
+            dQ = c.Q * dx;
+            c.mFresh = std::max(0.0, c.mFresh - c.mFreshAtSpark * dx);
+            c.xb = xb;
+            if (u > 1.6) { c.burning = false; c.mFresh = 0; }
+        }
+    }
+
+    const double dmTin = std::max(mTrans, 0.0) * dt_, dmTout = std::max(-mTrans, 0.0) * dt_;
+    const double dmEin = std::max(-c.mdotE, 0.0) * dt_, dmEout = std::max(c.mdotE, 0.0) * dt_;
+    const double xf = c.mFresh / std::max(c.m, 1e-12);
+    // Loop scavenging steers fresh charge away from the exhaust port (only ~30% fresh leaves)
+    c.mFresh = std::max(0.0, c.mFresh + dmTin - xf * (dmTout + 0.30 * dmEout));
+    if (dmEout > 0 && c.fueled && !c.firedThisCycle && xf > 0)
+        groupFuel_[cylGroup_[i]] += 0.30 * xf * dmEout * c.fuelFrac;
+
+    double hc = woschniC_ * (c.burning ? 1.457 : 1.0)
+                * std::exp(0.8 * std::log(c.p * 1e-3) - 0.55 * std::log(c.T));
+    double Awall = 2.3 * c.A + kPi * cfg_.bore * (V1 - c.Vc) / c.A;
+    double dQw = hc * Awall * (c.T - wallTemp_) * dt_;
+
+    double cv = cvCyl(c.T);
+    double cp = cv + kR;
+    double dm = dmTin + dmEin - dmTout - dmEout;
+    double dU = dQ - dQw - c.p * dV
+                + cpCyl(330.0) * 330.0 * dmTin
+                + cpCyl(cfg_.exhaust.headerTemp) * cfg_.exhaust.headerTemp * dmEin
+                - cp * c.T * (dmTout + dmEout);
+    double m1 = std::max(c.m + dm, 1e-9);
+    double T1 = clampd(c.T + (dU - cv * c.T * dm) / (m1 * cv), 200.0, 3200.0);
+    c.cycleWork += (c.p - c.pCc) * dV;
+    c.m = m1; c.T = T1; c.V = V1; c.phi = phi1;
+    c.p = m1 * kR * T1 / V1;
+    c.peakP = std::max(c.peakP, c.p);
+}
+
 void EngineSim::step() {
     if (++ecuCount_ >= ecuDiv_) { ecuCount_ = 0; updateEcu(dt_ * ecuDiv_); }
 
-    // afterfire pulses -> collector junction sources
+    // afterfire pulses -> collector junction sources (sharp crack-and-cool envelope)
     for (int j : groupJunction_) net_.junctions[j].source = 0;
     for (auto& p : pops_) {
-        net_.junctions[p.junction].source += p.peak * 0.5 * (1.0 - std::cos(2 * kPi * p.t / p.dur));
-        p.t += dt_;
+        p.env -= p.env * dt_ / p.tau;
+        p.tail -= p.tail * dt_ / (p.tau * 4.0);
+        p.rise += (1.0 - p.rise) * dt_ / 0.00012;
+        double swell = (p.env - 0.25 * p.tail) * p.rise;
+        net_.junctions[p.junction].source += p.peak * swell * (1.0 + 0.40 * rng_.bipolar());
     }
-    pops_.erase(std::remove_if(pops_.begin(), pops_.end(), [](const Pop& p) { return p.t >= p.dur; }), pops_.end());
+    pops_.erase(std::remove_if(pops_.begin(), pops_.end(), [](const Pop& p) { return p.tail <= 1e-4; }), pops_.end());
 
-    net_.readAll();
+    const double exGasSpeed = 0.88 + 0.16 * heat_;
+    net_.readAll(exGasSpeed);
     net_.solveBoundaries();
     const int n = (int)cyl_.size();
+    const double exTurb = cfg_.exhaust.valveTurbulence;
     for (int i = 0; i < n; ++i) {
         Cylinder& c = cyl_[i];
-        c.mdotI = valveFlow(c, valveArea(c.phi, true), intakeEnd_[i]);
-        c.mdotE = valveFlow(c, valveArea(c.phi, false), exhaustEnd_[i]);
+        if (!cfg_.twoStroke) {
+            c.mdotI = valveFlow(c, valveArea(c.phi, true), intakeEnd_[i], 0.0);
+        }
+        c.mdotE = valveFlow(c, valveArea(c.phi, false), exhaustEnd_[i], exTurb);
     }
-    net_.writeAll();
-    net_.updateVolumes();
 
     // thermodynamics + crank torque
     const double omega = omega_;
-    const double dphi = rad2deg(omega * dt_);
+    const double dphi = rad2deg(omega * dt_) * phaseNorm_;
     double Tgas = 0, Tin = 0;
     for (int i = 0; i < n; ++i) {
-        advanceCylinder(i, dphi);
+        if (cfg_.twoStroke) advanceTwoStroke(i, dphi);
+        else advanceCylinder(i, dphi);
         const Cylinder& c = cyl_[i];
-        double dx = c.dxdth(c.phi);
-        Tgas += (c.p - kP0) * c.A * dx;
-        Tin += -cfg_.recipMass * omega * omega * c.d2xdth2(c.phi) * dx;
+        double dx = c.dxdth(c.phi) * phaseNorm_;
+        double pUnder = cfg_.twoStroke ? c.pCc : kP0;
+        Tgas += (c.p - pUnder) * c.A * dx;
+        Tin += -cfg_.recipMass * omega * omega * c.d2xdth2(c.phi) * dx * phaseNorm_;
     }
+    net_.writeAll();
+    net_.updateVolumes();
     double Tf = (frictionTorqueBase_ + scTorque_) * std::tanh(omega / 3.0);
     brakeTorque_ = Tgas + Tin - Tf;
     double Tst = 0;
@@ -594,8 +770,10 @@ void EngineSim::step() {
     case LoadMode::Vehicle: {
         const auto& vh = cfg_.vehicle;
         double v = vehSpeed_;
-        double Froad = vh.mass * 9.81 * vh.crr * std::min(1.0, v / 0.5) + 0.5 * 1.2 * vh.cdA * v * v;
+        double Fbrake = brakeAct_ * vh.mass * 9.5 * std::min(1.0, v / 0.5);
+        double Froad = vh.mass * 9.81 * vh.crr * std::min(1.0, v / 0.5) + 0.5 * 1.2 * vh.cdA * v * v + Fbrake;
         double G = gearRatio(gear_);
+        double vPrev = v;
         if (G <= 0) {
             omega_ += dt_ * (brakeTorque_ + Tst) / J_;
             v = std::max(0.0, v - dt_ * Froad / vh.mass);
@@ -610,6 +788,8 @@ void EngineSim::step() {
             v = std::max(0.0, wv * vh.wheelRadius / G);
         }
         vehSpeed_ = v;
+        double instG = (v - vPrev) / (dt_ * 9.81);
+        accelG_ += (instG - accelG_) * (dt_ * 12.0);
         break;
     }
     }
@@ -676,35 +856,44 @@ void EngineSim::acoustics() {
     }
     hiss = hissBP_.process(hiss * rng_.bipolar() * 0.012);
     double boostAc = 0.0;
+    boostWob_ += 0.0006 * (rng_.bipolar() - boostWob_);
     if (cfg_.boost.isTurbo()) {
-        double fWhistle = 1600.0 + 7800.0 * turboSpeed_;
+        double fWhistle = (1400.0 + 7600.0 * turboSpeed_) * (1.0 + 0.03 * boostWob_);
         boostWhinePhase_ += 2 * kPi * fWhistle * dt_;
         if (boostWhinePhase_ > 2 * kPi) boostWhinePhase_ -= 2 * kPi;
-        double lvl = std::pow(turboSpeed_, 1.5) * cfg_.boost.whistleGain;
-        double air = turboAirBP_.process(rng_.bipolar()) * 1.4 * lvl;
-        boostAc += (0.65 * std::sin(boostWhinePhase_) + 0.20 * std::sin(2.0 * boostWhinePhase_) + air) * lvl;
+        double lvl = std::pow(turboSpeed_, 1.5) * (0.35 + 0.65 * throttleAct_) * cfg_.boost.whistleGain;
+        double air = turboAirBP_.process(rng_.bipolar()) * 1.5 * lvl;
+        boostAc += (0.72 * std::sin(boostWhinePhase_) + 0.28 * std::sin(2.0 * boostWhinePhase_) + air) * lvl;
         if (bovAmp_ > 0.001 && bovTime_ < bovDur_) {
-            double u = bovTime_ / bovDur_;
-            double env = std::sin(kPi * std::min(1.0, u * 6.0)) * std::exp(-3.2 * u);
-            double fFlut = 12.5 + 3.5 * (1.0 - u);
-            double c = 0.5 + 0.5 * std::cos(2 * kPi * fFlut * bovTime_);
-            double mod = lerp(1.0, 0.12 + 0.88 * c * c, cfg_.boost.bovFlutter);
-            boostAc += bovBP_.process(rng_.bipolar()) * 6.0 * bovAmp_ * env * mod * cfg_.boost.whistleGain;
+            double nz = bovBP_.process(rng_.bipolar());
+            if (cfg_.boost.bovFlutter < 0.25) {
+                // Crisp venting blow-off valve ("psssshh")
+                double env = std::exp(-bovTime_ * 8.5) * (1.0 - std::exp(-bovTime_ * 220.0));
+                boostAc += nz * 7.5 * bovAmp_ * env * cfg_.boost.whistleGain;
+            } else {
+                // Compressor surge flutter ("stu-tu-tu-tu") with decelerating chop rate
+                double chopHz = std::max(9.0, 26.0 - 15.0 * bovTime_);
+                bovPhase_ += chopHz * dt_;
+                if (bovPhase_ >= 1.0) bovPhase_ -= std::floor(bovPhase_);
+                double chop = std::exp(-bovPhase_ * 5.2) * (1.0 - std::exp(-bovPhase_ * 60.0));
+                double env = std::exp(-bovTime_ * 2.7);
+                double mix = lerp(1.0, chop, cfg_.boost.bovFlutter);
+                boostAc += (nz * 9.5 * mix + std::sin(0.5 * boostWhinePhase_) * 0.55 * chop)
+                           * bovAmp_ * env * cfg_.boost.whistleGain;
+            }
             bovTime_ += dt_;
             if (bovTime_ >= bovDur_) bovAmp_ = 0.0;
         }
     } else if (cfg_.boost.isSupercharger()) {
-        // Positive-displacement 4-lobe Roots/TVS whine (~9.2x crank order + 2nd harmonic)
-        double f1 = std::min(9.2 * r / 60.0, 0.42 * fs_);
-        double f2 = std::min(18.4 * r / 60.0, 0.44 * fs_);
+        // Positive-displacement 4-lobe Roots/TVS whine: 4 rich meshing harmonics locked to crank
+        double f1 = std::min(12.2 * (r / 60.0) * (1.0 + 0.004 * boostWob_), 0.22 * fs_);
         boostWhinePhase_ += 2 * kPi * f1 * dt_;
-        boostWhinePhase2_ += 2 * kPi * f2 * dt_;
         if (boostWhinePhase_ > 2 * kPi) boostWhinePhase_ -= 2 * kPi;
-        if (boostWhinePhase2_ > 2 * kPi) boostWhinePhase2_ -= 2 * kPi;
-        double loadFac = 0.20 + 0.80 * clampd(boostBar_ / std::max(0.1, cfg_.boost.maxBoostBar), 0.0, 1.2);
-        double spdFac = clampd(r / 3000.0, 0.15, 2.5);
-        double whine = (0.55 * std::sin(boostWhinePhase_) + 0.22 * std::sin(boostWhinePhase2_))
-                       * loadFac * spdFac * cfg_.boost.whistleGain;
+        double loadFac = 0.14 + 0.86 * clampd(boostBar_ / std::max(0.1, cfg_.boost.maxBoostBar), 0.0, 1.2);
+        double spdFac = clampd(r / cfg_.redlineRpm * 1.5, 0.10, 1.8);
+        double p = boostWhinePhase_;
+        double whine = (std::sin(p) + 0.55 * std::sin(2 * p + 0.7) + 0.32 * std::sin(3 * p + 1.9)
+                        + 0.15 * std::sin(4 * p)) * loadFac * spdFac * 0.75 * cfg_.boost.whistleGain;
         boostAc += whine;
     }
     srcSig_[intakeSrc_] = (net_.opens[intakeOpen_].radiated + hiss + boostAc) * cfg_.sound.intakeGain;

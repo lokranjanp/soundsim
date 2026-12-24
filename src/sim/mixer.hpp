@@ -39,4 +39,28 @@ private:
     MicSpec mic_;
 };
 
+// Output-rate natural acoustic finishing stage: subtle 4-line Hadamard diffuse outdoor space,
+// 95 Hz cabin body resonance (when interior), DC blocking, and optional live auto-leveler +
+// smooth soft-knee limiter (clean up to 0.6, rounds off smoothly above).
+class MasterStage {
+public:
+    void configure(const std::string& micName, double outSampleRate);
+    void reset();
+    // Apply natural space & cabin boom in Pascals (preserves true physical SPL calibration).
+    void processSpace(double inL, double inR, double& outL, double& outR);
+    // Live-playback recorder AGC + smooth soft limiter (input in Pa, output in [-1, 1]).
+    void processLive(double inL, double inR, double vol, float& outL, float& outR);
+    static double softLimit(double x);
+
+private:
+    DelayLine fdn_[4];
+    double fdnLen_[4] = {1400, 1780, 1970, 2100};
+    OnePoleLP fdnLp_[4];
+    OnePoleHP dcL_, dcR_;
+    Biquad boomL_, boomR_;
+    double wet_ = 0.07;
+    bool cabinBoom_ = false;
+    double env_ = 0.0, agcGain_ = 0.04;
+};
+
 } // namespace ss

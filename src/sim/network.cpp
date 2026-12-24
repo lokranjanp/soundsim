@@ -4,15 +4,17 @@
 
 namespace ss {
 
-int AcousticNetwork::addPipe(double length, double dia, double T, double gamma, double absorption) {
+int AcousticNetwork::addPipe(double length, double dia, double T, double gamma, double absorption,
+                             bool isExhaust, double steepness) {
     Pipe p;
     p.dia = dia; p.area = kPi * dia * dia / 4.0; p.T = T; p.gamma = gamma;
     p.c = soundSpeed(T, gamma);
-    p.length = std::max(length, 1.6 * p.c / fs_);          // at least ~1.6 samples of delay
+    p.length = std::max(length, 2.2 * p.c / fs_);          // headroom for thermal & nonlinear delay modulation
     p.Z = p.c / p.area;
     p.delay = p.length / p.c * fs_;
-    // Losses: visco-thermal wall loss grows ~sqrt(f) and with L/d; mean-flow turbulence adds a
-    // broadband part. Packing (absorption) in mufflers removes highs strongly.
+    p.isExhaust = isExhaust;
+    p.steep = steepness;
+    // Losses: visco-thermal wall loss grows ~sqrt(f) and with L/d; packing removes highs.
     double ld = p.length / std::max(dia, 0.005);
     double alpha = 0.012 * ld / 10.0 + 0.30 * absorption * p.length;
     p.gain = std::exp(-alpha);
@@ -20,7 +22,7 @@ int AcousticNetwork::addPipe(double length, double dia, double T, double gamma, 
     if (absorption > 0) fc = std::min(fc, 9000.0 * (1.0 - 0.65 * absorption) + 1200.0);
     fc = clampd(fc, 600.0, 0.45 * fs_);
     p.aDc = 1.0 - std::exp(-2.0 * kPi * 2.0 / fs_);
-    for (int i = 0; i < 2; ++i) { p.line[i].init(p.delay + 4); p.lp[i].setCutoff(fc, fs_); }
+    for (int i = 0; i < 2; ++i) { p.line[i].init(p.delay * 1.45 + 8); p.lp[i].setCutoff(fc, fs_); }
     pipes.push_back(std::move(p));
     return (int)pipes.size() - 1;
 }
@@ -54,10 +56,20 @@ int AcousticNetwork::addOrifice(int vol, PipeEnd e, double cd) {
     return (int)orifices.size() - 1;
 }
 
-void AcousticNetwork::readAll() {
+void AcousticNetwork::readAll(double exhaustGasSpeed) {
+    const double exSpd = clampd(exhaustGasSpeed, 0.78, 1.25);
     for (auto& p : pipes) {
-        double r0 = p.line[0].read(p.delay);
-        double r1 = p.line[1].read(p.delay);
+        double d = p.isExhaust ? (p.delay / exSpd) : p.delay;
+        double dFwd = d;
+        if (p.steep > 0.0) {
+            // Finite-amplitude nonlinear wave steepening: high-pressure blowdown crests
+            // travel faster than troughs, naturally producing authentic exhaust rasp.
+            double k = clampd((p.inc[1] - p.dc) * 7.5e-6 * p.steep, -0.14, 0.14);
+            p.shF += 0.25 * (k - p.shF);
+            dFwd = std::max(1.0, d * (1.0 - p.shF));
+        }
+        double r0 = p.line[0].read(dFwd);
+        double r1 = p.line[1].read(std::max(1.0, d));
         // Attenuate travelling/AC waves without draining static DC pressure/vacuum.
         p.dc += p.aDc * (0.5 * (r0 + r1) - p.dc);
         p.inc[1] = p.lp[0].process(p.dc + p.gain * (r0 - p.dc));

@@ -1,8 +1,24 @@
 #pragma once
 #include <cmath>
 #include <algorithm>
+#include <cstdint>
+#if defined(__SSE2__) || defined(_M_X64)
+#include <xmmintrin.h>
+#endif
 
 namespace ss {
+
+// Flush subnormal floats to zero so quiet filter/reverb tails never stall the CPU.
+inline void flushDenormals() {
+#if defined(__SSE2__) || defined(_M_X64)
+    _mm_setcsr(_mm_getcsr() | 0x8040u);
+#elif defined(__aarch64__)
+    uint64_t fpcr = 0;
+    asm volatile("mrs %0, fpcr" : "=r"(fpcr));
+    fpcr |= (1ull << 24); // FZ bit
+    asm volatile("msr fpcr, %0" :: "r"(fpcr));
+#endif
+}
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kR = 287.0;            // J/(kg K) specific gas constant (air / exhaust approx.)

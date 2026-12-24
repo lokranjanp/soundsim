@@ -51,6 +51,7 @@ std::string badgeCat(const std::string& cat);
 // Progress / meter / tachometer bars
 std::string bar(double frac, int width, const char* fillColor, bool forStderr = false);
 std::string tachBar(double rpm, double redline, double limiter, int width = 34);
+std::string gMeter(double g, int width = 28);
 std::string splMeter(double splDb, int width = 20);
 
 // Visual 720-degree firing cycle timeline for an engine config

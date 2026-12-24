@@ -79,6 +79,7 @@ std::vector<EngineConfig> build() {
         c.exhaust.collectorLength = 0.25; c.exhaust.collectorDia = 0.056; c.exhaust.midLength = 1.6; c.exhaust.midDia = 0.070;
         c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.55; c.exhaust.mufflerDia = 0.125; c.exhaust.mufflerAbsorption = 0.42;
         c.exhaust.tailLength = 0.35; c.exhaust.tailDia = 0.076; c.exhaust.popRate = 18;
+        c.exhaust.rasp = 1.1; c.exhaust.crackle = 0.65;
         c.boost = {"turbo", 1.40, 2900.0, 0.38, 1.15, 0.85, 0.74};
         c.decelFuelCut = false; c.limiterSparkCut = true;
         c.flywheelInertia = 0.13; c.recipMass = 0.45; c.idleRpm = 850; c.redlineRpm = 7200; c.limiterRpm = 7450;
@@ -103,6 +104,71 @@ std::vector<EngineConfig> build() {
         c.flywheelInertia = 0.15; c.recipMass = 0.55; c.idleRpm = 700; c.redlineRpm = 6500; c.limiterRpm = 6700;
         c.burnDuration = 46;
         c.vehicle.mass = 1450; c.vehicle.gears = {3.45, 1.95, 1.37, 0.97, 0.74}; c.vehicle.finalDrive = 4.11; c.vehicle.clutchTorque = 400;
+        v.push_back(c);
+    }
+    {   // Rally Inline-5 Turbo 2.2 L (Audi Quattro / RS3-like offbeat warble + flutter)
+        EngineConfig c = carBase();
+        c.name = "i5turbo"; c.description = "2.2 L 5-cyl rally turbo, 1.5 bar boost, surge flutter & bangs (Quattro-like)";
+        setCylinders(c, {0, 0, 0, 0, 0}, {0, 288, 576, 144, 432}); // 1-2-4-5-3 firing
+        c.cylinders[0].headerLength = 0.40; c.cylinders[1].headerLength = 0.50;
+        c.cylinders[2].headerLength = 0.45; c.cylinders[3].headerLength = 0.56;
+        c.cylinders[4].headerLength = 0.42;
+        c.bore = 0.081; c.stroke = 0.0864; c.conrod = 0.144; c.compression = 8.4;
+        c.valves = {2, 0.032, 0.0102, 16, 52, 2, 0.028, 0.0098, 52, 16, 0.62};
+        c.intake.plenumVolume = 0.0038; c.intake.runnerLength = 0.32; c.intake.runnerDia = 0.040;
+        c.intake.throttleDia = 0.068; c.intake.airboxVolume = 0.010; c.intake.snorkelLength = 0.32; c.intake.snorkelDia = 0.076;
+        c.exhaust.headerDia = 0.042; c.exhaust.groups = {{0, 1, 2, 3, 4}};
+        c.exhaust.collectorLength = 0.22; c.exhaust.collectorDia = 0.056; c.exhaust.midLength = 1.6; c.exhaust.midDia = 0.076;
+        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.45; c.exhaust.mufflerDia = 0.115; c.exhaust.mufflerAbsorption = 0.30;
+        c.exhaust.tailLength = 0.35; c.exhaust.tailDia = 0.076;
+        c.exhaust.rasp = 1.25; c.exhaust.crackle = 0.85; c.exhaust.popRate = 24;
+        c.boost = {"turbo", 1.50, 3100.0, 0.40, 1.25, 0.95, 0.72};
+        c.decelFuelCut = false; c.limiterSparkCut = true;
+        c.flywheelInertia = 0.12; c.recipMass = 0.42; c.idleRpm = 950; c.redlineRpm = 7800; c.limiterRpm = 8050;
+        c.burnDuration = 43; c.cyclicVariability = 0.065;
+        c.vehicle.mass = 1220; c.vehicle.gears = {3.25, 2.18, 1.54, 1.15, 0.89, 0.72}; c.vehicle.finalDrive = 4.11; c.vehicle.clutchTorque = 620;
+        c.sound.camTeeth = 0; c.sound.primaryTeeth = 14;
+        v.push_back(c);
+    }
+    {   // Air-cooled Flat-Six 3.6 L (Porsche 911-like raspy howl + valve/fin clatter)
+        EngineConfig c = carBase();
+        c.name = "flat6"; c.description = "3.6 L air-cooled flat-6, dual X-pipe, raspy howl & fin clatter (911-like)";
+        setCylinders(c, {90, 90, 90, -90, -90, -90}, {0, 240, 480, 360, 600, 120}, {0, 0, 0, 1, 1, 1}); // 1-6-2-4-3-5
+        c.bore = 0.100; c.stroke = 0.0764; c.conrod = 0.127; c.compression = 11.3;
+        c.valves = {1, 0.050, 0.0122, 16, 52, 1, 0.043, 0.0115, 50, 16, 0.62};
+        c.intake.plenumVolume = 0.0046; c.intake.runnerLength = 0.34; c.intake.runnerDia = 0.044;
+        c.intake.throttleDia = 0.072; c.intake.airboxVolume = 0.010; c.intake.snorkelLength = 0.28; c.intake.snorkelDia = 0.078;
+        c.exhaust.headerLength = 0.46; c.exhaust.headerDia = 0.043; c.exhaust.groups = {{0, 1, 2}, {3, 4, 5}};
+        c.exhaust.collectorLength = 0.28; c.exhaust.collectorDia = 0.056; c.exhaust.dual = true; c.exhaust.crossover = true;
+        c.exhaust.crossoverDia = 0.054; c.exhaust.midLength = 0.55; c.exhaust.midDia = 0.060;
+        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.35; c.exhaust.mufflerDia = 0.120; c.exhaust.mufflerAbsorption = 0.32;
+        c.exhaust.tailLength = 0.32; c.exhaust.tailDia = 0.062;
+        c.exhaust.rasp = 1.18; c.exhaust.crackle = 0.35; c.exhaust.popRate = 10;
+        c.airCooled = true; c.flywheelInertia = 0.14; c.recipMass = 0.50;
+        c.idleRpm = 850; c.redlineRpm = 7600; c.limiterRpm = 7800;
+        c.burnDuration = 42; c.cyclicVariability = 0.055;
+        c.sound.mechGain = 1.5; c.sound.finRinging = 0.85;
+        c.vehicle.mass = 1370; c.vehicle.gears = {3.82, 2.15, 1.56, 1.21, 0.97, 0.78}; c.vehicle.finalDrive = 3.44; c.vehicle.clutchTorque = 450;
+        v.push_back(c);
+    }
+    {   // Turbo Straight-Six 3.0 L (Supra / 2JZ-like smooth six + big single turbo BOV)
+        EngineConfig c = carBase();
+        c.name = "i6turbo"; c.description = "3.0 L inline-6 single turbo, 1.4 bar boost & crisp BOV (2JZ-like)";
+        setCylinders(c, {0, 0, 0, 0, 0, 0}, {0, 480, 240, 600, 120, 360}); // 1-5-3-6-2-4
+        c.bore = 0.086; c.stroke = 0.086; c.conrod = 0.142; c.compression = 8.8;
+        c.valves = {2, 0.0335, 0.0102, 12, 48, 2, 0.029, 0.0098, 48, 12, 0.62};
+        c.intake.plenumVolume = 0.0046; c.intake.runnerLength = 0.34; c.intake.runnerDia = 0.042;
+        c.intake.throttleDia = 0.078; c.intake.airboxVolume = 0.012; c.intake.snorkelLength = 0.34; c.intake.snorkelDia = 0.084;
+        c.exhaust.headerLength = 0.46; c.exhaust.headerDia = 0.042; c.exhaust.groups = {{0, 1, 2, 3, 4, 5}};
+        c.exhaust.collectorLength = 0.25; c.exhaust.collectorDia = 0.062; c.exhaust.midLength = 1.7; c.exhaust.midDia = 0.082;
+        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.48; c.exhaust.mufflerDia = 0.140; c.exhaust.mufflerAbsorption = 0.36;
+        c.exhaust.tailLength = 0.45; c.exhaust.tailDia = 0.085;
+        c.exhaust.rasp = 1.05; c.exhaust.crackle = 0.55; c.exhaust.popRate = 14;
+        c.boost = {"turbo", 1.40, 3200.0, 0.48, 1.25, 0.15, 0.76}; // clean BOV hiss!
+        c.limiterSparkCut = true;
+        c.flywheelInertia = 0.18; c.recipMass = 0.45; c.idleRpm = 800; c.redlineRpm = 7600; c.limiterRpm = 7850;
+        c.burnDuration = 42;
+        c.vehicle.mass = 1550; c.vehicle.gears = {3.83, 2.36, 1.68, 1.31, 1.00, 0.79}; c.vehicle.finalDrive = 3.27; c.vehicle.clutchTorque = 780;
         v.push_back(c);
     }
     {   // 90-degree V4 2.0 L car engine (shared-pin 180-deg crank, 270-180-90-180 cadence)
@@ -212,9 +278,33 @@ std::vector<EngineConfig> build() {
         c.exhaust.midLength = 0.9; c.exhaust.midDia = 0.060;
         c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.40; c.exhaust.mufflerDia = 0.14; c.exhaust.mufflerAbsorption = 0.3;
         c.exhaust.tailLength = 0.25; c.exhaust.tailDia = 0.075;
+        c.exhaust.rasp = 1.25; c.exhaust.crackle = 0.45; c.exhaust.popRate = 10;
         c.flywheelInertia = 0.09; c.recipMass = 0.38; c.idleRpm = 1000; c.redlineRpm = 9000; c.limiterRpm = 9200;
         c.burnDuration = 38;
         c.vehicle.mass = 1500; c.vehicle.gears = {3.08, 2.19, 1.63, 1.29, 1.03, 0.84, 0.69}; c.vehicle.finalDrive = 4.44; c.vehicle.clutchTorque = 600;
+        c.vehicle.quickshifter = true;
+        v.push_back(c);
+    }
+    {   // 72-degree V10 5.2 L (LFA / R8-like even-fire 9000 rpm screamer)
+        EngineConfig c = carBase();
+        c.name = "v10"; c.description = "5.2 L 72-deg V10, DOHC 40v, ITBs, dual 5-into-1, 8800 rpm howl";
+        setCylinders(c, {-36, -36, -36, -36, -36, 36, 36, 36, 36, 36},
+                     {0, 288, 432, 576, 144, 72, 360, 504, 648, 216},
+                     {0, 0, 0, 0, 0, 1, 1, 1, 1, 1});
+        c.bore = 0.088; c.stroke = 0.085; c.conrod = 0.144; c.compression = 12.4;
+        c.valves = {2, 0.035, 0.0115, 22, 56, 2, 0.030, 0.0108, 52, 18, 0.62};
+        c.intake.itb = true; c.intake.throttleDia = 0.050; c.intake.runnerLength = 0.24; c.intake.runnerDia = 0.044;
+        c.intake.airboxVolume = 0.014; c.intake.snorkelLength = 0.26; c.intake.snorkelDia = 0.095;
+        c.exhaust.headerLength = 0.46; c.exhaust.headerDia = 0.040; c.exhaust.groups = {{0, 1, 2, 3, 4}, {5, 6, 7, 8, 9}};
+        c.exhaust.collectorLength = 0.30; c.exhaust.collectorDia = 0.060; c.exhaust.dual = true; c.exhaust.crossover = true;
+        c.exhaust.crossoverDia = 0.056; c.exhaust.midLength = 1.0; c.exhaust.midDia = 0.062;
+        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.38; c.exhaust.mufflerDia = 0.125; c.exhaust.mufflerAbsorption = 0.30;
+        c.exhaust.tailLength = 0.28; c.exhaust.tailDia = 0.068;
+        c.exhaust.rasp = 1.25; c.exhaust.crackle = 0.50; c.exhaust.popRate = 12;
+        c.flywheelInertia = 0.11; c.recipMass = 0.38; c.idleRpm = 900; c.redlineRpm = 8800; c.limiterRpm = 9050;
+        c.burnDuration = 38;
+        c.vehicle.mass = 1500; c.vehicle.gears = {3.13, 2.10, 1.52, 1.17, 0.94, 0.77, 0.63}; c.vehicle.finalDrive = 4.35; c.vehicle.clutchTorque = 700;
+        c.vehicle.quickshifter = true;
         v.push_back(c);
     }
     {   // 65-degree V12 6.5 L (Ferrari F140-like)
@@ -235,9 +325,34 @@ std::vector<EngineConfig> build() {
         c.exhaust.crossoverDia = 0.060; c.exhaust.midLength = 1.0; c.exhaust.midDia = 0.065;
         c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.45; c.exhaust.mufflerDia = 0.15; c.exhaust.mufflerAbsorption = 0.35;
         c.exhaust.tailLength = 0.30; c.exhaust.tailDia = 0.075;
+        c.exhaust.rasp = 1.20; c.exhaust.crackle = 0.35; c.exhaust.popRate = 8;
         c.flywheelInertia = 0.12; c.recipMass = 0.36; c.idleRpm = 950; c.redlineRpm = 8500; c.limiterRpm = 8700;
         c.burnDuration = 38;
         c.vehicle.mass = 1630; c.vehicle.gears = {3.08, 2.19, 1.63, 1.29, 1.03, 0.84, 0.69}; c.vehicle.finalDrive = 4.9; c.vehicle.clutchTorque = 800;
+        c.vehicle.quickshifter = true;
+        v.push_back(c);
+    }
+    {   // Twin-Rotor Rotary 1.3 L (13B peripheral-port brap + 9200 rpm scream)
+        EngineConfig c = carBase();
+        c.name = "rotary"; c.description = "1.3 L twin-rotor Wankel, peripheral port brap, 9200 rpm scream (13B-like)";
+        c.rotary = true;
+        // 2 rotors x 3 faces across 1080-deg eccentric cycle: rotor A (0,360,720), rotor B (180,540,900)
+        setCylinders(c, {0, 0, 0, 0, 0, 0}, {0, 360, 720, 180, 540, 900}, {0, 0, 0, 1, 1, 1});
+        // Each chamber Vd = 654 cc -> bore=94mm, stroke=94.2mm -> 6*654/3 = 1308 cc nominal
+        c.bore = 0.094; c.stroke = 0.0942; c.conrod = 0.160; c.compression = 9.4;
+        c.valves = {1, 0.044, 0.0110, 14, 52, 1, 0.042, 0.0110, 58, 12, 0.64};
+        c.intake.plenumVolume = 0.0028; c.intake.runnerLength = 0.28; c.intake.runnerDia = 0.042;
+        c.intake.throttleDia = 0.062; c.intake.airboxVolume = 0.008; c.intake.snorkelLength = 0.28; c.intake.snorkelDia = 0.068;
+        c.exhaust.headerLength = 0.58; c.exhaust.headerDia = 0.048; c.exhaust.groups = {{0, 1, 2}, {3, 4, 5}};
+        c.exhaust.collectorLength = 0.25; c.exhaust.collectorDia = 0.065; c.exhaust.midLength = 1.5; c.exhaust.midDia = 0.070;
+        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.36; c.exhaust.mufflerDia = 0.120; c.exhaust.mufflerAbsorption = 0.30;
+        c.exhaust.tailLength = 0.35; c.exhaust.tailDia = 0.070;
+        c.exhaust.rasp = 1.40; c.exhaust.crackle = 0.70; c.exhaust.popRate = 18; c.exhaust.valveTurbulence = 1.25;
+        c.decelFuelCut = false; c.limiterSparkCut = true;
+        c.flywheelInertia = 0.085; c.recipMass = 0.10; c.idleRpm = 1150; c.redlineRpm = 9200; c.limiterRpm = 9450;
+        c.burnDuration = 58; c.cyclicVariability = 0.085;
+        c.sound.mechGain = 0.5;
+        c.vehicle.mass = 1220; c.vehicle.gears = {3.48, 2.02, 1.39, 1.00, 0.72}; c.vehicle.finalDrive = 4.10; c.vehicle.clutchTorque = 360;
         v.push_back(c);
     }
 
@@ -254,6 +369,7 @@ std::vector<EngineConfig> build() {
         c.exhaust.collectorLength = 0.15; c.exhaust.collectorDia = 0.038;
         c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.55; c.exhaust.mufflerDia = 0.075; c.exhaust.mufflerAbsorption = 0.25;
         c.exhaust.tailLength = 0.12; c.exhaust.tailDia = 0.030; c.exhaust.headerTemp = 850; c.exhaust.popRate = 25;
+        c.exhaust.rasp = 1.15; c.exhaust.crackle = 0.35; c.exhaust.valveTurbulence = 1.2;
         c.flywheelInertia = 0.085; c.recipMass = 0.78;
         c.airCooled = true; c.carbureted = true; c.decelFuelCut = false; c.limiterSparkCut = true;
         c.idleRpm = 900; c.redlineRpm = 5500; c.limiterRpm = 5650;
@@ -275,6 +391,7 @@ std::vector<EngineConfig> build() {
         c.exhaust.collectorLength = 0.15; c.exhaust.collectorDia = 0.045;
         c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.45; c.exhaust.mufflerDia = 0.095; c.exhaust.mufflerAbsorption = 0.4;
         c.exhaust.tailLength = 0.10; c.exhaust.tailDia = 0.040; c.exhaust.popRate = 30;
+        c.exhaust.rasp = 1.25; c.exhaust.crackle = 0.45; c.exhaust.valveTurbulence = 1.25;
         c.flywheelInertia = 0.055; c.recipMass = 0.68;
         c.airCooled = true; c.carbureted = true; c.decelFuelCut = false; c.limiterSparkCut = true;
         c.idleRpm = 1200; c.redlineRpm = 7000; c.limiterRpm = 7200;
@@ -301,6 +418,30 @@ std::vector<EngineConfig> build() {
         c.burnDuration = 45; c.cyclicVariability = 0.07;
         c.vehicle.mass = 230; c.vehicle.gears = {2.50, 1.75, 1.38, 1.13, 0.96, 0.84}; c.vehicle.finalDrive = 5.4; c.vehicle.clutchTorque = 120;
         c.sound.mechGain = 1.2;
+        v.push_back(c);
+    }
+    {   // Two-Stroke Dirt Bike 250 cc (crankcase reed + tuned expansion chamber!)
+        EngineConfig c = bikeBase();
+        c.name = "2t250"; c.description = "249 cc two-stroke dirt bike, reed valve & tuned expansion chamber (CR250/YZ250-like)";
+        c.twoStroke = true;
+        setCylinders(c, {0}, {0});
+        c.bore = 0.0664; c.stroke = 0.072; c.conrod = 0.125; c.compression = 9.0;
+        // EVO = 86 BBDC (opens at 94 deg, closes 266 deg); transfer ports 62 BBDC (118..242 deg)
+        c.valves = {2, 0.032, 0.0110, 62, 62, 1, 0.044, 0.0120, 86, 86, 0.70};
+        c.intake.throttleDia = 0.038; c.intake.runnerLength = 0.14; c.intake.runnerDia = 0.036;
+        c.intake.airboxVolume = 0.0035; c.intake.snorkelLength = 0.14; c.intake.snorkelDia = 0.044;
+        c.exhaust.headerLength = 0.22; c.exhaust.headerDia = 0.042; c.exhaust.groups = {{0}};
+        c.exhaust.collectorLength = 0.20; c.exhaust.collectorDia = 0.056;
+        c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.28; c.exhaust.mufflerDia = 0.050; c.exhaust.mufflerAbsorption = 0.35;
+        c.exhaust.tailLength = 0.06; c.exhaust.tailDia = 0.030; c.exhaust.headerTemp = 820; c.exhaust.tailTemp = 520;
+        c.exhaust.rasp = 1.25; c.exhaust.crackle = 0.25; c.exhaust.popRate = 12; c.exhaust.valveTurbulence = 1.15;
+        c.flywheelInertia = 0.014; c.recipMass = 0.28;
+        c.carbureted = true; c.decelFuelCut = false; c.limiterSparkCut = true;
+        c.idleRpm = 1700; c.redlineRpm = 9200; c.limiterRpm = 9500;
+        c.burnDuration = 42; c.cyclicVariability = 0.11;
+        c.vehicle.mass = 185; c.vehicle.gears = {2.15, 1.65, 1.32, 1.08, 0.89}; c.vehicle.finalDrive = 5.4;
+        c.vehicle.clutchTorque = 95; c.vehicle.quickshifter = false;
+        c.sound.mechGain = 1.3;
         v.push_back(c);
     }
     {   // 270-degree crank parallel twin (Yamaha CP2-like)
@@ -443,6 +584,7 @@ std::vector<EngineConfig> build() {
         c.exhaust.collectorLength = 0.25; c.exhaust.collectorDia = 0.048; c.exhaust.midLength = 0.20; c.exhaust.midDia = 0.055;
         c.exhaust.mufflerChambers = 1; c.exhaust.mufflerLength = 0.30; c.exhaust.mufflerDia = 0.12; c.exhaust.mufflerAbsorption = 0.4;
         c.exhaust.tailLength = 0.05; c.exhaust.tailDia = 0.055; c.exhaust.popRate = 12;
+        c.exhaust.rasp = 1.30; c.exhaust.crackle = 0.50;
         c.flywheelInertia = 0.030; c.recipMass = 0.28; c.idleRpm = 1300; c.redlineRpm = 14000; c.limiterRpm = 14500;
         c.burnDuration = 38;
         c.vehicle.gears = {2.40, 2.00, 1.737, 1.524, 1.381, 1.273}; c.vehicle.finalDrive = 4.2;
@@ -467,6 +609,9 @@ bool getPreset(const std::string& name, EngineConfig& out) {
         {"flatplane", "v8flat"}, {"thumper", "thumper500"}, {"single", "thumper500"}, {"harley", "vtwin45"},
         {"ducati", "ltwin"}, {"boxer", "boxer4"}, {"triple", "i3bike"}, {"superbike", "i4bike"}, {"r1", "i4cp"},
         {"panigale", "v4bike"}, {"turbo", "i4turbo"}, {"evo", "i4turbo"}, {"hellcat", "v8sc"}, {"supercharged", "v8sc"},
+        {"quattro", "i5turbo"}, {"i5", "i5turbo"}, {"porsche", "flat6"}, {"911", "flat6"},
+        {"2jz", "i6turbo"}, {"supra", "i6turbo"}, {"i6", "i6turbo"}, {"2stroke", "2t250"}, {"dirtbike", "2t250"},
+        {"rx7", "rotary"}, {"13b", "rotary"}, {"wankel", "rotary"},
     };
     for (auto& a : alias) if (name == a.first) return getPreset(a.second, out);
     return false;

@@ -13,7 +13,6 @@ struct RenderOptions {
     int oversample = 2;              // sim rate = outSampleRate * oversample
     uint64_t seed = 1;
     std::string micName = "exhaust";
-    std::string envName = "open";    // open, garage, tunnel
     double exhaustGain = 1.0, intakeGain = 1.0, bodyGain = 1.0, mechGain = 1.0;
     bool normalize = true;
     double targetPeakDbfs = -1.0;
