@@ -215,7 +215,7 @@ std::string firingTimeline(const EngineConfig& cfg, int width) {
         else o << dim() << "─" << reset();
     }
     auto degLbl = [](double d) {
-        char b[16]; std::snprintf(b, sizeof b, "%.0f°", d); return std::string(b);
+        return std::to_string((long long)std::llround(d)) + "°";
     };
     std::string l1 = degLbl(cyc * 0.25), l2 = degLbl(cyc * 0.50), l3 = degLbl(cyc * 0.75), l4 = degLbl(cyc);
     o << "\n  " << dim() << "      0°"

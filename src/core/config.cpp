@@ -1,5 +1,6 @@
 #include "config.hpp"
 #include "constants.hpp"
+#include <cctype>
 #include <sstream>
 #include <fstream>
 #include <iomanip>

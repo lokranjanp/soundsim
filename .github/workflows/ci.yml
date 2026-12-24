@@ -1,0 +1,121 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64 (Clang)
+            os: macos-latest
+          - name: Linux x86_64 (GCC)
+            os: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            sudo apt-get update
+            sudo apt-get install -y ninja-build
+          elif ! command -v ninja >/dev/null 2>&1; then
+            brew install ninja
+          fi
+
+      - name: Configure (Release, warnings-as-errors)
+        shell: bash
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_FLAGS="-Werror"
+
+      - name: Build
+        shell: bash
+        run: cmake --build build -j
+
+      - name: Run 21-preset physics & acoustics selftest
+        shell: bash
+        run: ./build/soundsim selftest
+
+      - name: Run CLI, examples & hybrid identifier integration tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN=./build/soundsim
+
+          # Core CLI commands
+          "$BIN" presets >/dev/null
+          "$BIN" tunes >/dev/null
+          "$BIN" info street765 >/dev/null
+          "$BIN" info gt650 >/dev/null
+          "$BIN" dyno classic350 --step 1000 >/dev/null
+          "$BIN" compare speed400 duke390 >/dev/null
+
+          # Verify all example config files parse and render cleanly
+          for cfg in examples/*.cfg; do
+            "$BIN" render -c "$cfg" -s idle -d 1.0 -o /tmp/ci_ex.wav --quiet
+          done
+          rm -f /tmp/ci_ex.wav
+
+          # Hybrid audio-signature & probabilistic identifier checks (bike + car)
+          python3 - << 'EOF'
+          import json, os, subprocess, sys
+
+          bin_path = "./build/soundsim"
+          checks = [
+              ("bike", "classic350"),
+              ("bike", "gt650"),
+              ("bike", "street765"),
+              ("car",  "i4"),
+              ("car",  "v8flat"),
+              ("car",  "v12"),
+          ]
+          for cat, preset in checks:
+              wav = f"/tmp/ci_{preset}.wav"
+              subprocess.run(
+                  [bin_path, "render", preset, "-s", "rev", "-m", "exhaust", "-o", wav, "--quiet"],
+                  check=True,
+              )
+              out = subprocess.check_output(
+                  [bin_path, "identify", wav, f"--{cat}", "--json", "--top", "3"]
+              ).decode()
+              data = json.loads(out)
+              top = data["predictions"][0]["preset"]
+              prob = data["predictions"][0]["probability"] * 100.0
+              print(f"identify {preset:10s} ({cat}) -> {top} ({prob:.1f}%) conf={data['confidence']*100:.0f}% ({data['confidence_tier']})")
+              assert top == preset, f"Expected {preset} Top-1, got {top} ({data['predictions']})"
+
+              # On macOS, also test AudioToolbox multi-format decoding (M4A/AAC)
+              if sys.platform == "darwin" and preset == "street765":
+                  m4a = "/tmp/ci_street765.m4a"
+                  subprocess.run(["afconvert", "-f", "m4af", "-d", "aac", wav, m4a], check=True)
+                  m4a_data = json.loads(
+                      subprocess.check_output([bin_path, "identify", m4a, "--bike", "--json"]).decode()
+                  )
+                  assert m4a_data["predictions"][0]["preset"] == "street765", "M4A decode mismatch"
+                  print("macOS AudioToolbox M4A/AAC decode check: PASS")
+                  os.remove(m4a)
+
+              os.remove(wav)
+
+          # Missing category should exit non-zero cleanly
+          r = subprocess.run([bin_path, "identify", "nonexistent.wav"], capture_output=True)
+          assert r.returncode != 0
+          print("All integration & identifier checks PASSED")
+          EOF

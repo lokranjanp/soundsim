@@ -31,6 +31,9 @@ add_executable(soundsim
 target_include_directories(soundsim PRIVATE src)
 target_compile_options(soundsim PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
+find_package(Threads REQUIRED)
+target_link_libraries(soundsim PRIVATE Threads::Threads)
+
 if(APPLE)
     target_link_libraries(soundsim PRIVATE "-framework AudioToolbox" "-framework CoreFoundation")
 endif()

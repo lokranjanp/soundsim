@@ -1,5 +1,8 @@
 # soundsim
 
+[![CI](https://github.com/lokranjanp/soundsim/actions/workflows/ci.yml/badge.svg)](https://github.com/lokranjanp/soundsim/actions/workflows/ci.yml)
+[![Release](https://github.com/lokranjanp/soundsim/actions/workflows/release.yml/badge.svg)](https://github.com/lokranjanp/soundsim/releases)
+
 Physics-based internal combustion engine and exhaust/intake acoustic simulator written in C++20. Runs a 1-D digital-waveguide gas-dynamics network (with coupled compressible valve/orifice flow, turbulent pipe friction, nonlinear exhaust wave steepening, and thermal sound-speed modulation) coupled to a single-zone thermodynamic cylinder model (exact slider-crank kinematics, `cv(T)`/`gamma(T)`, Woschni combustion swirl heat transfer, RPM-dependent pent-roof knock model, Chen-Flynn `P_max`-coupled FMEP), forced induction (turbocharger with turbine backpressure + BOV/surge flutter & Roots supercharger), drivetrain dynamics, 3-D stereo mic propagation, and a Hadamard diffuse output stage — simulating at 96 kHz and decimating via windowed-sinc FIR to 48 kHz 24-bit WAV or live macOS AudioToolbox output.
 
 ## Built-in Presets (21)

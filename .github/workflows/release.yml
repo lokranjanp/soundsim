@@ -1,0 +1,141 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing git tag to build and attach release assets for (e.g. v2.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Package ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: macos-arm64
+          - os: ubuntu-latest
+            target: linux-x86_64
+
+    steps:
+      - name: Resolve release tag
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+
+      - name: Install build tools
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            sudo apt-get update
+            sudo apt-get install -y ninja-build
+          elif ! command -v ninja >/dev/null 2>&1; then
+            brew install ninja
+          fi
+
+      - name: Configure & Build Release
+        shell: bash
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_FLAGS="-Werror"
+          cmake --build build -j
+
+      - name: Release gate (21-preset selftest)
+        shell: bash
+        run: ./build/soundsim selftest
+
+      - name: Package release archive
+        shell: bash
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          PKG="soundsim-${TAG}-${{ matrix.target }}"
+          mkdir -p "dist/${PKG}"
+          cp build/soundsim "dist/${PKG}/soundsim"
+          chmod +x "dist/${PKG}/soundsim"
+          cp README.md LICENSE "dist/${PKG}/"
+          cp -r examples "dist/${PKG}/examples"
+          mkdir -p artifacts
+          tar -C dist -czf "artifacts/${PKG}.tar.gz" "${PKG}"
+          if command -v shasum >/dev/null 2>&1; then
+            (cd artifacts && shasum -a 256 "${PKG}.tar.gz" > "${PKG}.tar.gz.sha256")
+          else
+            (cd artifacts && sha256sum "${PKG}.tar.gz" > "${PKG}.tar.gz.sha256")
+          fi
+          ls -lh artifacts/
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: soundsim-${{ matrix.target }}
+          path: artifacts/*
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Resolve release tag
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Download all built packages
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate combined SHA256SUMS.txt
+        shell: bash
+        run: |
+          cd release-assets
+          cat *.sha256 | sort > SHA256SUMS.txt
+          rm -f *.sha256
+          cat SHA256SUMS.txt
+          ls -lh
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists — uploading/updating assets..."
+            gh release upload "$TAG" release-assets/* --clobber --repo "${{ github.repository }}"
+          else
+            echo "Creating GitHub Release ${TAG}..."
+            gh release create "$TAG" release-assets/* \
+              --repo "${{ github.repository }}" \
+              --title "soundsim ${TAG}" \
+              --generate-notes
+          fi

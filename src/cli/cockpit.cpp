@@ -35,7 +35,7 @@ void onCockpitSignal(int) { gCockpitStop.store(true); }
 
 void screenWrite(const std::string& s) {
     if (!s.empty()) {
-        std::fwrite(s.data(), 1, s.size(), stdout);
+        if (std::fwrite(s.data(), 1, s.size(), stdout) != s.size()) return;
         std::fflush(stdout);
     }
 }
