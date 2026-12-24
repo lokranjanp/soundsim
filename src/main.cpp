@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "analysis/analysis.hpp"
+#include "analysis/identifier.hpp"
 #include "app/scenario.hpp"
 #include "app/simulator.hpp"
 #include "cli/cockpit.hpp"
@@ -90,7 +91,8 @@ void printUsage() {
     cmdRow("dump <preset> [-o file.cfg]",  "Export preset (+ --tune / --set) to a reusable .cfg file");
     cmdRow("params",                       "List all granular --set parameters grouped by subsystem");
     cmdRow("mics / scenarios",             "List stereo microphone positions or built-in driving scenarios");
-    cmdRow("analyze <file.wav> [options]", "Analyze spectrum, bands, and engine orders of a WAV");
+    cmdRow("identify <audio> --car|--bike","Break down audio (FFT/cepstrum/signatures) & probabilistically guess engine");
+    cmdRow("analyze <file> [options]",     "Analyze spectrum, bands, and engine orders of an audio file");
     cmdRow("selftest",                     "Verify physics, idle stability & acoustics across all presets");
 
     std::cout << "\n" << th::section("Easy Presets & Granular Control", 78) << "\n";
@@ -127,6 +129,7 @@ void printUsage() {
     std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render classic350 -s overrun -m engine --play\n";
     std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render gt650 -t straight -s rev --analyze --play\n";
     std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim compare speed400 duke390               " << th::dim() << "# compare 400cc singles side-by-side" << th::reset() << "\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim identify clip.wav --bike               " << th::dim() << "# blind engine guess + confidence" << th::reset() << "\n";
     std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim dyno street765 --step 500\n";
 }
 
@@ -589,12 +592,58 @@ int cmdAnalyze(const std::vector<std::string>& args) {
         else if (path.empty() && a[0] != '-') path = a;
         else throw std::runtime_error("unknown option: " + a);
     }
-    if (path.empty()) { th::printError("usage: soundsim analyze <file.wav> [--rpm R] [--cyl N]"); return 1; }
+    if (path.empty()) { th::printError("usage: soundsim analyze <audio-file> [--rpm R] [--cyl N]"); return 1; }
     WavData w; std::string err;
-    if (!readWav(path, w, err)) { th::printError(err); return 1; }
-    std::cout << th::banner("WAV Acoustic Analysis", path) << "\n";
+    if (!readAudioFile(path, w, err)) { th::printError(err); return 1; }
+    std::cout << th::banner("Audio Acoustic Analysis", path) << "\n";
     auto rep = analyzeSignal(w.samples, w.sampleRate, w.channels, 1.0, rpm, start, dur);
     std::cout << formatReport(rep, cyl, false);
+    return 0;
+}
+
+int cmdIdentify(const std::vector<std::string>& args) {
+    std::string path;
+    IdentifyOptions opt;
+    opt.category.clear();
+    bool asJson = false;
+    for (size_t i = 0; i < args.size(); ++i) {
+        const std::string& a = args[i];
+        auto next = [&]() -> std::string {
+            if (i + 1 >= args.size()) throw std::runtime_error("missing value for " + a);
+            return args[++i];
+        };
+        if (a == "--car") opt.category = "car";
+        else if (a == "--bike" || a == "--motorcycle") opt.category = "bike";
+        else if (a == "--type" || a == "-t" || a == "--category") {
+            std::string v = next();
+            if (v == "motorcycle") v = "bike";
+            opt.category = v;
+        }
+        else if (a == "--top") opt.topN = parseIntArg(a, next());
+        else if (a == "--start") opt.sliceStartSec = parseDoubleArg(a, next());
+        else if (a == "--duration" || a == "-d") opt.sliceDurSec = parseDoubleArg(a, next());
+        else if (a == "--json") asJson = true;
+        else if (path.empty() && a[0] != '-') path = a;
+        else if (opt.category.empty() && (a == "car" || a == "bike" || a == "motorcycle")) {
+            opt.category = (a == "motorcycle") ? "bike" : a;
+        } else {
+            throw std::runtime_error("unknown option: " + a);
+        }
+    }
+    if (path.empty()) {
+        th::printError("usage: soundsim identify <audio-file> --car|--bike [--top N] [--start S] [--duration D] [--json]");
+        return 1;
+    }
+    if (opt.category != "car" && opt.category != "bike") {
+        th::printError("specify vehicle category: --car or --bike (or --type car|bike)");
+        return 1;
+    }
+    WavData w; std::string err;
+    if (!readAudioFile(path, w, err)) { th::printError(err); return 1; }
+    IdentifyResult res = identifyEngine(w.samples, w.sampleRate, w.channels, opt);
+    if (!res.error.empty()) { th::printError(res.error); return 1; }
+    if (asJson) std::cout << formatIdentifyJson(res, opt.topN);
+    else std::cout << formatIdentifyReport(res, opt.topN);
     return 0;
 }
 
@@ -904,6 +953,7 @@ int main(int argc, char** argv) {
         if (cmd == "dyno") return cmdDyno(subArgs);
         if (cmd == "dump") return cmdDump(subArgs);
         if (cmd == "compare") return cmdCompare(subArgs);
+        if (cmd == "identify" || cmd == "id" || cmd == "guess") return cmdIdentify(subArgs);
         if (cmd == "analyze") return cmdAnalyze(subArgs);
         if (cmd == "play") return cmdPlay(subArgs);
         if (cmd == "selftest") return cmdSelftest();

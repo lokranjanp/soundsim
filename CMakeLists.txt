@@ -26,6 +26,7 @@ add_executable(soundsim
         src/io/wav.cpp
         src/io/audio_out.cpp
         src/analysis/analysis.cpp
+        src/analysis/identifier.cpp
 )
 target_include_directories(soundsim PRIVATE src)
 target_compile_options(soundsim PRIVATE -Wall -Wextra -Wno-unused-parameter)

@@ -87,14 +87,35 @@ soundsim compare speed400 duke390
 soundsim compare gt650 gt650+straight
 soundsim compare v8 v8+straight
 
-# Analyze any WAV file (spectrum, bands, spectral centroid, engine orders)
+# Analyze any audio file (spectrum, bands, spectral centroid, engine orders)
 soundsim analyze street765_rev.wav --rpm 6000 --cyl 3
+
+# Hybrid audio-signature & probabilistic engine identification (only car/bike category required!)
+# Supports WAV natively plus MP3/M4A/AAC/FLAC/AIFF/CAF on macOS via AudioToolbox
+soundsim identify exhaust_clip.wav --bike
+soundsim identify track_pull.m4a --car --top 5
+soundsim identify engine_rev.wav --car --start 2.0 --duration 6.0 --json
 
 # Verify network validity, idle stability, dyno/boost & acoustics across all 21 presets
 soundsim selftest
 ```
 
 Add `--color` or `--no-color` to force ANSI colors on or off (auto-detects TTY).
+
+## Hybrid Engine Audio Identification (`soundsim identify`)
+
+Give `soundsim identify` any engine audio recording plus only `--car` or `--bike` (no RPM, cylinder count, or preset hint required):
+
+```sh
+soundsim identify mystery_bike.wav --bike
+soundsim identify highway_pull.m4a --car --top 5 --json
+```
+
+It runs a 3-stage hybrid DSP + probabilistic inference pipeline:
+
+1. **Multi-resolution spectral & temporal breakdown**: Welch PSD (7-band energy, dominant peaks, centroid, 85% rolloff, spectral flatness), dual-window STFT (64 ms zero-padded full-band FFT for smear-free fast revs + 256 ms decimated low-band FFT for 1.46 Hz resolution down to 8 Hz), real power cepstrum, 200 Hz amplitude-envelope modulation FFT, and a banded physical-inertia Viterbi fundamental pitch tracker.
+2. **Physical acoustic signature detectors**: solitary sweeping turbo spool whistle (3.8–9.2 kHz), post-lift blow-off valve hiss & 9.5–25.5 Hz compressor-surge flutter, non-integer 12.2×/24.4×/36.6× Roots supercharger harmonic ladder, high-Q stationary air-cooled fin ringing (1.85–8.8 kHz), straight-cut primary gear whine, and 950 Hz high-pass 3 ms overrun crackle/pop transients.
+3. **Probabilistic Bayesian / Viterbi engine inference**: derives each candidate engine's analytical half-order spectrum (including dual-bank isolation, crossover coupling, and unequal-length header/interval modulation) directly from `EngineConfig`, solves the optimal per-candidate RPM trajectory `R_k(t)` via banded Viterbi DP, combines five orthogonal likelihoods (order comb alignment, adaptive-floor order symmetry, RPM operating envelope fit, physical signatures, and physics-derived timbre/dynamics), and outputs softmax posterior probabilities with a calibrated `HIGH` / `MEDIUM` / `LOW` confidence score.
 
 ## Architecture
 
@@ -104,8 +125,8 @@ Add `--color` or `--no-color` to force ANSI colors on or off (auto-detects TTY).
 - `src/sim/engine.*` — single-zone cylinder thermodynamics (`cv(T)`/`gamma(T)`), exact analytical slider-crank kinematics, 4-stroke / 2-stroke crankcase-reed / twin-rotor Wankel cycles, Wiebe heat release (rich-peak flame speed), Woschni 1967 combustion swirl heat transfer (`p - p_motored`), RPM-dependent pent-roof knock model, Chen-Flynn `P_max`-coupled FMEP, turbocharger spool/backpressure/whistle/BOV surge flutter, 4-harmonic Roots supercharger whine, ECU (PI idle + proportional spark reserve, DFCO + exit dashpot, overrun crackle-tune, fuel/spark limiter), sharp crack-and-cool afterfires, rotational-inertia drivetrain, modal block/fin radiation, Nyquist-safe gear whine, and Mach-capped tailpipe jet noise
 - `src/sim/mixer.*` — 3-D point-source propagation + `MasterStage` (4-line Hadamard diffuse outdoor space, cabin resonance, live recorder AGC & smooth soft limiter)
 - `src/app/` — scenario/keyframe driver, WAV renderer, telemetry CSV logger, and dyno sweep runner
-- `src/io/` — 24-bit PCM WAV reader/writer and macOS AudioToolbox live output
-- `src/analysis/` — Welch PSD spectrum, octave-like band energy, spectral centroid, top peaks, and engine-order extractor
+- `src/io/` — multi-format audio reader (8/16/24/32-bit PCM & IEEE float WAV + macOS `AudioToolbox` `ExtAudioFile` decoder for MP3/M4A/AAC/FLAC/AIFF/CAF), 24-bit WAV writer, and macOS AudioToolbox live output
+- `src/analysis/` — Welch PSD spectrum, octave-like band energy, spectral centroid, engine-order extractor (`analysis.*`), and the hybrid dual-resolution STFT / cepstrum / signature / probabilistic Viterbi engine identifier (`identifier.*`)
 
 ## Acknowledgements
 

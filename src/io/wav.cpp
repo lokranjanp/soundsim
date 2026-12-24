@@ -4,6 +4,11 @@
 #include <cmath>
 #include <cstring>
 
+#ifdef __APPLE__
+#include <AudioToolbox/ExtendedAudioFile.h>
+#include <CoreFoundation/CoreFoundation.h>
+#endif
+
 namespace ss {
 
 namespace {
@@ -83,6 +88,10 @@ bool readWav(const std::string& path, WavData& out, std::string& err) {
             ch = getU16(fb.data() + 2);
             sr = getU32(fb.data() + 4);
             bits = getU16(fb.data() + 14);
+            // WAVE_FORMAT_EXTENSIBLE (0xFFFE): real subformat is first 2 bytes of SubFormat GUID at offset 24
+            if (audioFmt == 0xFFFE && csz >= 26) {
+                audioFmt = getU16(fb.data() + 24);
+            }
             gotFmt = true;
         } else if (std::memcmp(cid, "data", 4) == 0) {
             raw.resize(csz);
@@ -97,7 +106,10 @@ bool readWav(const std::string& path, WavData& out, std::string& err) {
     out.sampleRate = (int)sr;
     out.channels = (int)ch;
     out.samples.clear();
-    if (audioFmt == 1 && bits == 16) {
+    if (audioFmt == 1 && bits == 8) {
+        out.samples.resize(raw.size());
+        for (size_t i = 0; i < raw.size(); ++i) out.samples[i] = (float)(((int)raw[i] - 128) / 128.0);
+    } else if (audioFmt == 1 && bits == 16) {
         size_t n = raw.size() / 2;
         out.samples.resize(n);
         for (size_t i = 0; i < n; ++i) {
@@ -112,6 +124,13 @@ bool readWav(const std::string& path, WavData& out, std::string& err) {
             if (v & 0x800000) v |= ~0xFFFFFF;
             out.samples[i] = (float)(v / 8388608.0);
         }
+    } else if (audioFmt == 1 && bits == 32) {
+        size_t n = raw.size() / 4;
+        out.samples.resize(n);
+        for (size_t i = 0; i < n; ++i) {
+            int32_t v = (int32_t)getU32(&raw[i * 4]);
+            out.samples[i] = (float)((double)v / 2147483648.0);
+        }
     } else if (audioFmt == 3 && bits == 32) {
         size_t n = raw.size() / 4;
         out.samples.resize(n);
@@ -121,6 +140,88 @@ bool readWav(const std::string& path, WavData& out, std::string& err) {
         return false;
     }
     return true;
+}
+
+bool readAudioFile(const std::string& path, WavData& out, std::string& err) {
+    // Fast native RIFF/WAVE path first
+    std::string wavErr;
+    if (readWav(path, out, wavErr)) return true;
+
+#ifdef __APPLE__
+    // Fallback to macOS AudioToolbox ExtAudioFile for MP3, M4A/AAC, FLAC, AIFF, CAF, ALAC, etc.
+    CFURLRef url = CFURLCreateFromFileSystemRepresentation(
+        kCFAllocatorDefault, reinterpret_cast<const UInt8*>(path.c_str()), (CFIndex)path.size(), false);
+    if (!url) { err = "invalid audio file path: " + path; return false; }
+
+    ExtAudioFileRef file = nullptr;
+    OSStatus st = ExtAudioFileOpenURL(url, &file);
+    CFRelease(url);
+    if (st != noErr || !file) {
+        err = "cannot decode audio file '" + path + "' (" + wavErr + "; AudioToolbox status " + std::to_string(st) + ")";
+        return false;
+    }
+
+    AudioStreamBasicDescription fileFmt{};
+    UInt32 propSize = sizeof(fileFmt);
+    st = ExtAudioFileGetProperty(file, kExtAudioFileProperty_FileDataFormat, &propSize, &fileFmt);
+    if (st != noErr || fileFmt.mSampleRate <= 0 || fileFmt.mChannelsPerFrame == 0) {
+        ExtAudioFileDispose(file);
+        err = "cannot read audio format for: " + path;
+        return false;
+    }
+
+    const int outSr = (int)std::lround(fileFmt.mSampleRate);
+    const int outCh = std::min<int>((int)fileFmt.mChannelsPerFrame, 2);
+
+    AudioStreamBasicDescription clientFmt{};
+    clientFmt.mSampleRate = (Float64)outSr;
+    clientFmt.mFormatID = kAudioFormatLinearPCM;
+    clientFmt.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked;
+    clientFmt.mFramesPerPacket = 1;
+    clientFmt.mChannelsPerFrame = (UInt32)outCh;
+    clientFmt.mBitsPerChannel = 32;
+    clientFmt.mBytesPerFrame = (UInt32)(outCh * sizeof(float));
+    clientFmt.mBytesPerPacket = clientFmt.mBytesPerFrame;
+
+    st = ExtAudioFileSetProperty(file, kExtAudioFileProperty_ClientDataFormat, sizeof(clientFmt), &clientFmt);
+    if (st != noErr) {
+        ExtAudioFileDispose(file);
+        err = "AudioToolbox format conversion failed for: " + path;
+        return false;
+    }
+
+    out.sampleRate = outSr;
+    out.channels = outCh;
+    out.samples.clear();
+
+    const UInt32 kChunkFrames = 16384;
+    std::vector<float> tmp((size_t)kChunkFrames * (size_t)outCh);
+    while (true) {
+        AudioBufferList abl{};
+        abl.mNumberBuffers = 1;
+        abl.mBuffers[0].mNumberChannels = (UInt32)outCh;
+        abl.mBuffers[0].mDataByteSize = (UInt32)(tmp.size() * sizeof(float));
+        abl.mBuffers[0].mData = tmp.data();
+
+        UInt32 nFrames = kChunkFrames;
+        st = ExtAudioFileRead(file, &nFrames, &abl);
+        if (st != noErr) {
+            ExtAudioFileDispose(file);
+            err = "AudioToolbox read failed for: " + path;
+            return false;
+        }
+        if (nFrames == 0) break;
+        out.samples.insert(out.samples.end(), tmp.begin(), tmp.begin() + (ptrdiff_t)(nFrames * (UInt32)outCh));
+        // Safety cap: 15 minutes of audio (~170 MB)
+        if (out.samples.size() > (size_t)outSr * (size_t)outCh * 900u) break;
+    }
+    ExtAudioFileDispose(file);
+    if (out.samples.empty()) { err = "audio file contains no samples: " + path; return false; }
+    return true;
+#else
+    err = wavErr;
+    return false;
+#endif
 }
 
 } // namespace ss
