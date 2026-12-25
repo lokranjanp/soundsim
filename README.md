@@ -1,9 +1,9 @@
-# soundsim
+# hades
 
-[![CI](https://github.com/lokranjanp/soundsim/actions/workflows/ci.yml/badge.svg)](https://github.com/lokranjanp/soundsim/actions/workflows/ci.yml)
-[![Release](https://github.com/lokranjanp/soundsim/actions/workflows/release.yml/badge.svg)](https://github.com/lokranjanp/soundsim/releases)
+[![CI](https://github.com/lokranjanp/hades/actions/workflows/ci.yml/badge.svg)](https://github.com/lokranjanp/hades/actions/workflows/ci.yml)
+[![Release](https://github.com/lokranjanp/hades/actions/workflows/release.yml/badge.svg)](https://github.com/lokranjanp/hades/releases)
 
-soundsim is a C++20 engine sound simulator for cars and motorcycles. It models
+hades (hear a digital engine sing/scream) is a C++20 engine sound simulator for cars and motorcycles. It models
 each cylinder firing and follows the pressure waves through the intake and
 exhaust. Change the firing order, pipe lengths, or gearing, then listen to the
 result in a stereo WAV file. On macOS you can also drive live.
@@ -48,12 +48,12 @@ levels so you can compare tone and rhythm.
 ## Build and record
 
 On Linux or macOS, use CMake 3.20 or newer and a C++20 compiler. From the
-project directory, build soundsim and reproduce the inline-four drive as a WAV.
+project directory, build hades and reproduce the inline-four drive as a WAV.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-./build/soundsim render i4 -s drive -d 12 -m exhaust -o drive.wav --telemetry drive.csv
+./build/hades render i4 -s drive -d 12 -m exhaust -o drive.wav --telemetry drive.csv
 ```
 
 Open `drive.wav` in an audio player. The simulator logs 50 readings per second
@@ -85,7 +85,7 @@ The engine keeps spinning after the throttle closes because the crankshaft
 and flywheel store energy.
 
 ```sh
-./build/soundsim render i4 -s rev -o rev.wav --telemetry rev.csv
+./build/hades render i4 -s rev -o rev.wav --telemetry rev.csv
 ```
 
 ![Loop of the inline-four rev showing throttle position, engine speed and exhaust waveform over 12 seconds](examples/i4-rev.svg)
@@ -96,9 +96,9 @@ which holds the crankshaft at 3,000 rpm with the throttle half open. Use
 
 ```sh
 for engine in i4 boxer4 v8; do
-  ./build/soundsim render "$engine" --script 'rpm:0=3000,thr:0=0.5' -d 4 -o "$engine.wav"
+  ./build/hades render "$engine" --script 'rpm:0=3000,thr:0=0.5' -d 4 -o "$engine.wav"
 done
-./build/soundsim analyze i4.wav --rpm 3000 --cyl 4
+./build/hades analyze i4.wav --rpm 3000 --cyl 4
 ```
 
 Each cylinder in a four-stroke engine fires once every two crank revolutions.
@@ -113,7 +113,7 @@ louder, so the strongest peak in the recording can be well above or below 100 Hz
 
 ## Drive live on macOS
 
-Run `./build/soundsim play v8`. Press **A** to loop a drive from idle through
+Run `./build/hades play v8`. Press **A** to loop a drive from idle through
 acceleration, cruising, downshifts and braking. Press **A** again to return to
 neutral, then **X** to select first gear.
 
@@ -131,20 +131,20 @@ Start with a preset, apply a tune with `-t`, then use `--set` to change individu
 parameters. A `.cfg` file saves the same settings for another run.
 
 ```sh
-./build/soundsim info boxer4                    # Firing order and pipe lengths
-./build/soundsim compare gt650 gt650+straight   # Stock mufflers vs open pipes
-./build/soundsim dyno i6turbo --step 500        # Torque and power every 500 rpm
-./build/soundsim render v8 -t sport --set exhaust.tail_dia=70 -m cabin -s drive
-./build/soundsim render -c examples/turbo_boxer4.cfg -s rev -o turbo.wav
+./build/hades info boxer4                    # Firing order and pipe lengths
+./build/hades compare gt650 gt650+straight   # Stock mufflers vs open pipes
+./build/hades dyno i6turbo --step 500        # Torque and power every 500 rpm
+./build/hades render v8 -t sport --set exhaust.tail_dia=70 -m cabin -s drive
+./build/hades render -c examples/turbo_boxer4.cfg -s rev -o turbo.wav
 ```
 
-Use `./build/soundsim params` for names and units, or `./build/soundsim --help`
+Use `./build/hades params` for names and units, or `./build/hades --help`
 for the command list. The [example configs](examples/) include a custom V10 and
 a GT 650 with different exhausts.
 
 ## Inside the simulation loop
 
-By default, soundsim takes 96,000 simulation steps per second. Two steps
+By default, hades takes 96,000 simulation steps per second. Two steps
 produce one stereo frame in the 48 kHz, 24-bit WAV.
 
 1. **Driver and drivetrain.** `src/app/scenario.cpp` sets the throttle, clutch
@@ -160,7 +160,7 @@ produce one stereo frame in the 48 kHz, 24-bit WAV.
    sounds. Distance, ground reflections and the cabin or helmet change what
    reaches the left and right channels.
 
-Run `./build/soundsim selftest` to check the presets. For cars, it checks
+Run `./build/hades selftest` to check the presets. For cars, it checks
 average idle speed within 5% of target and looks for a peak within 1.5 Hz of
 the expected firing rate at 3,000 rpm. The `FIRE Hz(dB)` column shows that
 rate and how loud it is relative to the strongest engine harmonic.
@@ -169,7 +169,7 @@ The presets approximate real engines. They haven't been calibrated against
 recordings of individual vehicles.
 
 To compare a recording with the built-in engines, try
-`./build/soundsim identify drive.wav --car` or use `--bike` for motorcycles.
+`./build/hades identify drive.wav --car` or use `--bike` for motorcycles.
 Treat the ranking as a shortlist, especially for steady speeds and similar
 engine layouts.
 

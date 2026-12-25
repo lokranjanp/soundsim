@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(soundsim CXX)
+project(hades CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,7 +12,7 @@ endif()
 set(CMAKE_CXX_FLAGS_DEBUG "-O1 -g")
 set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
 
-add_executable(soundsim
+add_executable(hades
         src/main.cpp
         src/cli/theme.cpp
         src/cli/cockpit.cpp
@@ -28,12 +28,12 @@ add_executable(soundsim
         src/analysis/analysis.cpp
         src/analysis/identifier.cpp
 )
-target_include_directories(soundsim PRIVATE src)
-target_compile_options(soundsim PRIVATE -Wall -Wextra -Wno-unused-parameter)
+target_include_directories(hades PRIVATE src)
+target_compile_options(hades PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
 find_package(Threads REQUIRED)
-target_link_libraries(soundsim PRIVATE Threads::Threads)
+target_link_libraries(hades PRIVATE Threads::Threads)
 
 if(APPLE)
-    target_link_libraries(soundsim PRIVATE "-framework AudioToolbox" "-framework CoreFoundation")
+    target_link_libraries(hades PRIVATE "-framework AudioToolbox" "-framework CoreFoundation")
 endif()

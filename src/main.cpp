@@ -69,7 +69,7 @@ uint64_t parseU64Arg(const std::string& flag, const std::string& val) {
 }
 
 void printUsage() {
-    std::cout << th::banner("soundsim", "Car and motorcycle engine sound simulator") << "\n";
+    std::cout << th::banner("hades", "Car and motorcycle engine sound simulator") << "\n";
 
     auto cmdRow = [](const char* cmd, const char* desc) {
         std::cout << "  " << th::bold() << th::cyan() << std::left << std::setw(34) << cmd << th::reset()
@@ -123,14 +123,14 @@ void printUsage() {
     optRow("--no-chart",               "Hide terminal Torque/HP curve chart");
 
     std::cout << "\n" << th::section("Examples", 78) << "\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim play                                   " << th::dim() << "# start with the V8 on macOS" << th::reset() << "\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim play street765 -t sport                " << th::dim() << "# Triumph Street Triple 765 RS live" << th::reset() << "\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render i4 -s rev -o rev.wav            " << th::dim() << "# save a few throttle blips" << th::reset() << "\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render classic350 -s overrun -m engine --play\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim render gt650 -t straight -s rev --analyze --play\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim compare speed400 duke390               " << th::dim() << "# compare 400cc singles side-by-side" << th::reset() << "\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim identify clip.wav --bike               " << th::dim() << "# blind engine guess + confidence" << th::reset() << "\n";
-    std::cout << "  " << th::dim() << "$ " << th::reset() << "soundsim dyno street765 --step 500\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "hades play                                   " << th::dim() << "# start with the V8 on macOS" << th::reset() << "\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "hades play street765 -t sport                " << th::dim() << "# Triumph Street Triple 765 RS live" << th::reset() << "\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "hades render i4 -s rev -o rev.wav            " << th::dim() << "# save a few throttle blips" << th::reset() << "\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "hades render classic350 -s overrun -m engine --play\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "hades render gt650 -t straight -s rev --analyze --play\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "hades compare speed400 duke390               " << th::dim() << "# compare 400cc singles side-by-side" << th::reset() << "\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "hades identify clip.wav --bike               " << th::dim() << "# blind engine guess + confidence" << th::reset() << "\n";
+    std::cout << "  " << th::dim() << "$ " << th::reset() << "hades dyno street765 --step 500\n";
 }
 
 // Split optional "preset+tune" shorthand into (preset, inlineTune).
@@ -155,7 +155,7 @@ bool loadEngine(const std::string& presetOrEmpty, const std::string& cfgPath,
 
     if (!presetName.empty()) {
         if (!getPreset(presetName, cfg)) {
-            err = "unknown preset '" + presetName + "' (see `soundsim presets`)";
+            err = "unknown preset '" + presetName + "' (see `hades presets`)";
             return false;
         }
         loaded = true;
@@ -189,8 +189,8 @@ int cmdTunes() {
     }
     std::cout << "\n  " << th::dim() << "Tip: " << th::reset()
               << "combine with granular " << th::cyan() << "--set key=value" << th::reset()
-              << " overrides, export with " << th::cyan() << "soundsim dump v8 -t track" << th::reset()
-              << ", or cycle live in " << th::cyan() << "soundsim play" << th::reset() << " with " << th::bold() << "T" << th::reset() << ".\n";
+              << " overrides, export with " << th::cyan() << "hades dump v8 -t track" << th::reset()
+              << ", or cycle live in " << th::cyan() << "hades play" << th::reset() << " with " << th::bold() << "T" << th::reset() << ".\n";
     return 0;
 }
 
@@ -595,7 +595,7 @@ int cmdAnalyze(const std::vector<std::string>& args) {
         else if (path.empty() && a[0] != '-') path = a;
         else throw std::runtime_error("unknown option: " + a);
     }
-    if (path.empty()) { th::printError("usage: soundsim analyze <audio-file> [--rpm R] [--cyl N]"); return 1; }
+    if (path.empty()) { th::printError("usage: hades analyze <audio-file> [--rpm R] [--cyl N]"); return 1; }
     WavData w; std::string err;
     if (!readAudioFile(path, w, err)) { th::printError(err); return 1; }
     std::cout << th::banner("Audio Acoustic Analysis", path) << "\n";
@@ -634,7 +634,7 @@ int cmdIdentify(const std::vector<std::string>& args) {
         }
     }
     if (path.empty()) {
-        th::printError("usage: soundsim identify <audio-file> --car|--bike [--top N] [--start S] [--duration D] [--json]");
+        th::printError("usage: hades identify <audio-file> --car|--bike [--top N] [--start S] [--duration D] [--json]");
         return 1;
     }
     if (opt.category != "car" && opt.category != "bike") {
@@ -696,7 +696,7 @@ int cmdCompare(const std::vector<std::string>& args) {
         else throw std::runtime_error("unknown option: " + a);
     }
     if (pA.empty() || pB.empty()) {
-        th::printError("usage: soundsim compare <presetA[+tune]> <presetB[+tune]> [-m mic] [--rpm R]");
+        th::printError("usage: hades compare <presetA[+tune]> <presetB[+tune]> [-m mic] [--rpm R]");
         return 1;
     }
     auto loadOne = [](const std::string& spec, EngineConfig& out, std::string& label) {
@@ -968,7 +968,7 @@ int main(int argc, char** argv) {
         if (cmd == "analyze") return cmdAnalyze(subArgs);
         if (cmd == "play") return cmdPlay(subArgs);
         if (cmd == "selftest") return cmdSelftest();
-        th::printError("unknown command '" + cmd + "'. Run `soundsim --help`.");
+        th::printError("unknown command '" + cmd + "'. Run `hades --help`.");
         return 1;
     } catch (const std::exception& ex) {
         th::printError(ex.what());

@@ -318,7 +318,7 @@ bool setParam(EngineConfig& c, const std::string& keyIn, const std::string& valu
             d.set(c, x); return true;
         }
     }
-    err = "unknown parameter '" + key + "' (see `soundsim params`)";
+    err = "unknown parameter '" + key + "' (see `hades params`)";
     return false;
 }
 
@@ -417,7 +417,7 @@ std::string describeConfig(const EngineConfig& c) {
 
 std::string exportConfig(const EngineConfig& c) {
     std::ostringstream o;
-    o << "# soundsim engine configuration\n";
+    o << "# hades engine configuration\n";
     o << "name = " << c.name << "\n";
     o << "description = " << c.description << "\n";
     o << "category = " << c.category << "\n\n";

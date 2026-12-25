@@ -51,13 +51,13 @@ jobs:
 
       - name: Test all engine presets
         shell: bash
-        run: ./build/soundsim selftest
+        run: ./build/hades selftest
 
       - name: Test the CLI, examples, driving samples and engine identification
         shell: bash
         run: |
           set -euo pipefail
-          BIN=./build/soundsim
+          BIN=./build/hades
 
           # Core CLI commands
           "$BIN" presets >/dev/null
@@ -86,7 +86,7 @@ jobs:
           python3 - << 'EOF'
           import json, os, subprocess, sys
 
-          bin_path = "./build/soundsim"
+          bin_path = "./build/hades"
           checks = [
               ("bike", "classic350"),
               ("bike", "gt650"),

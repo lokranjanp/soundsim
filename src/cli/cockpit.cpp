@@ -610,7 +610,7 @@ int runLiveCockpit(const CockpitOptions& opt) {
     }, err)) {
         th::printError("live audio unavailable: " + err);
         std::cerr << "  " << th::errDim()
-                  << "Tip: render to WAV instead, e.g. `soundsim render " << opt.initialConfig.name
+                  << "Tip: render to WAV instead, e.g. `hades render " << opt.initialConfig.name
                   << " -s rev --play`" << th::errReset() << "\n";
         return 1;
     }
@@ -736,7 +736,7 @@ int runLiveCockpit(const CockpitOptions& opt) {
             } else if (k == 'r') {
                 if (!isRecording) {
                     do {
-                        recFile = "soundsim_rec_" + std::to_string(++recIndex) + ".wav";
+                        recFile = "hades_rec_" + std::to_string(++recIndex) + ".wav";
                         FILE* f = std::fopen(recFile.c_str(), "rb");
                         if (!f) break;
                         std::fclose(f);
@@ -811,7 +811,7 @@ int runLiveCockpit(const CockpitOptions& opt) {
 
         {
             std::ostringstream hdr;
-            hdr << "  " << th::bold() << th::accent() << "◈ soundsim" << th::reset()
+            hdr << "  " << th::bold() << th::accent() << "◈ hades" << th::reset()
                 << th::dim() << "  live physics cockpit  ·  " << th::reset()
                 << th::cyan() << roster.size() << " engines" << th::reset()
                 << th::dim() << "  ·  " << (outSr * os / 1000) << "→" << (outSr / 1000) << " kHz" << th::reset();

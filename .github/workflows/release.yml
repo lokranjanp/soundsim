@@ -64,16 +64,16 @@ jobs:
 
       - name: Test all engine presets
         shell: bash
-        run: ./build/soundsim selftest
+        run: ./build/hades selftest
 
       - name: Package release archive
         shell: bash
         run: |
           TAG="${{ steps.meta.outputs.tag }}"
-          PKG="soundsim-${TAG}-${{ matrix.target }}"
+          PKG="hades-${TAG}-${{ matrix.target }}"
           mkdir -p "dist/${PKG}"
-          cp build/soundsim "dist/${PKG}/soundsim"
-          chmod +x "dist/${PKG}/soundsim"
+          cp build/hades "dist/${PKG}/hades"
+          chmod +x "dist/${PKG}/hades"
           cp README.md LICENSE "dist/${PKG}/"
           cp -r examples "dist/${PKG}/examples"
           mkdir -p artifacts
@@ -88,7 +88,7 @@ jobs:
       - name: Upload package artifact
         uses: actions/upload-artifact@v4
         with:
-          name: soundsim-${{ matrix.target }}
+          name: hades-${{ matrix.target }}
           path: artifacts/*
 
   publish:
@@ -136,6 +136,6 @@ jobs:
             echo "Creating GitHub Release ${TAG}..."
             gh release create "$TAG" release-assets/* \
               --repo "${{ github.repository }}" \
-              --title "soundsim ${TAG}" \
+              --title "hades ${TAG}" \
               --generate-notes
           fi
